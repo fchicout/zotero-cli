@@ -21,6 +21,32 @@ _SEARCH_FIELDS = (
     "title,abstract,authors,year,venue,externalIds,url,references.externalIds,openAccessPdf"
 )
 
+# A refused key is refused on every request: said once per run (Issue #732).
+_refusal_reported = False
+
+
+def _report_failure(error: Exception, doing: str, has_key: bool) -> None:
+    """Logs a failed request: a 401/403 as one warning without a traceback (that is
+    logged at debug level, so `-v` shows it), anything else with its traceback."""
+    global _refusal_reported
+    response = getattr(error, "response", None)
+    status = getattr(response, "status_code", None)
+    if status not in (401, 403):
+        logger.error(f"SemanticScholarAPIClient: Error {doing}", exc_info=error)
+        return
+    logger.debug(f"SemanticScholarAPIClient: refused while {doing}", exc_info=error)
+    if _refusal_reported:
+        return
+    _refusal_reported = True
+    refused, advice = (
+        ("the API key", "Check semantic_scholar_api_key, or remove it.")
+        if has_key
+        else ("the request", "Try again later, or set semantic_scholar_api_key.")
+    )
+    logger.warning(
+        f"Semantic Scholar refused {refused} ({status}); continuing without its results. {advice}"
+    )
+
 
 class SemanticScholarAPIClient(
     BaseAPIClient, MetadataProvider, SearchableMetadataProvider, CountableMetadataProvider
@@ -57,12 +83,11 @@ class SemanticScholarAPIClient(
             return self._map_to_research_paper(data)
 
         except requests.exceptions.HTTPError as e:
-            if is_not_found(e):
-                return None
-            logger.exception(f"SemanticScholarAPIClient: Error fetching metadata for {identifier}")
+            if not is_not_found(e):
+                self._report(e, f"fetching metadata for {identifier}")
             return None
-        except Exception:
-            logger.exception(f"SemanticScholarAPIClient: Error fetching metadata for {identifier}")
+        except Exception as e:
+            self._report(e, f"fetching metadata for {identifier}")
             return None
 
     def search(
@@ -99,8 +124,8 @@ class SemanticScholarAPIClient(
                     },
                 )
                 data: Dict[str, Any] = response.json()
-            except Exception:
-                logger.exception(f"SemanticScholarAPIClient: Error searching for {query!r}")
+            except Exception as e:
+                self._report(e, f"searching for {query!r}")
                 return
 
             total = data.get("total", 0)
@@ -129,10 +154,13 @@ class SemanticScholarAPIClient(
                 params={"query": query, "limit": 1, "fields": "title"},
             )
             data: Dict[str, Any] = response.json()
-        except Exception:
-            logger.exception(f"SemanticScholarAPIClient: Error counting results for {query!r}")
+        except Exception as e:
+            self._report(e, f"counting results for {query!r}")
             return 0
         return int(data.get("total", 0))
+
+    def _report(self, error: Exception, doing: str) -> None:
+        _report_failure(error, doing, has_key=bool(self.api_key))
 
     def _map_to_research_paper(self, data: dict) -> ResearchPaper:
         # Extract authors
