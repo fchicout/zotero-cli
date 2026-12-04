@@ -418,6 +418,12 @@ $ zotero-cli system jobs run --type fetch_pdf --watch
     run_p.add_argument("--watch", action="store_true", help="Live progress monitor")
 
 
+_NO_USER_ID = (
+    "No user ID is configured, so your groups cannot be listed. Set ZOTERO_USER_ID, or "
+    "user_id in config.toml (zotero-cli init saves it)."
+)
+
+
 @CommandRegistry.register
 class SystemCommand(BaseCommand):
     name = "system"
@@ -567,7 +573,7 @@ class SystemCommand(BaseCommand):
 
         config = get_config()
         if not config.user_id:
-            raise ZoteroCliError("ZOTERO_USER_ID not configured. Cannot fetch user groups.")
+            raise ZoteroCliError(_NO_USER_ID)
 
         groups = gateway.get_user_groups(config.user_id)
         table = Table(title="Zotero Groups")
@@ -835,7 +841,7 @@ class SystemCommand(BaseCommand):
 
         config = get_config()
         if not config.user_id:
-            raise ZoteroCliError("ZOTERO_USER_ID not configured. Cannot fetch user groups.")
+            raise ZoteroCliError(_NO_USER_ID)
 
         gateway = GatewayFactory.get_zotero_gateway(force_user=True)
         groups = gateway.get_user_groups(config.user_id)

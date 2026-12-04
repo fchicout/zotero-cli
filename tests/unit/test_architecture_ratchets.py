@@ -24,7 +24,7 @@ FILE_SIZE_BASELINE: Dict[str, int] = {}
 
 # Functions over MAX_FUNCTION_LINES ("file::name"), with their current length.
 FUNCTION_SIZE_BASELINE = {
-    "cli/commands/init_cmd.py::execute": 150,
+    "cli/commands/init_cmd.py::execute": 145,
     "cli/commands/item_inspect.py::execute": 132,
     "cli/commands/report_cmd.py::_handle_attachments": 101,
     "cli/commands/search_cmd.py::execute": 127,

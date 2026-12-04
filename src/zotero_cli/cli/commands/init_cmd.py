@@ -118,12 +118,7 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
         else:
             lib_id = _ask_group_id(console, str(current.get("library_id") or ""))
 
-        user_id = ""
-        if lib_type == "group":
-            user_id = Prompt.ask(
-                "Your personal User ID (optional, used for '--user' mode)",
-                default=resolved_user_id or str(current.get("user_id") or ""),
-            )
+        user_id = _user_id(lib_type, str(lib_id or ""), resolved_user_id, current)
 
         console.print("\n[bold]Advanced Services (Optional)[/]")
         ss_key = Prompt.ask(
@@ -194,6 +189,19 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
         except Exception as e:
             console.print(f"[bold red]Failed to save config: {safe_markup(e)}[/]")
             sys.exit(1)
+
+
+def _user_id(lib_type: str, lib_id: str, resolved: str, current: Dict[str, Any]) -> str:
+    """A personal library's ID is the user's ID: saved without asking, because `system
+    groups` and `system switch` need it (Issue #730). With a group library it is asked."""
+    if lib_type != "group":
+        return resolved or lib_id
+    return str(
+        Prompt.ask(
+            "Your personal User ID (optional, used for '--user' mode)",
+            default=resolved or str(current.get("user_id") or ""),
+        )
+    )
 
 
 def _read_existing(config_path: Path, console: Console) -> Dict[str, Any]:
