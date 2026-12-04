@@ -18,18 +18,22 @@ def is_valid_doi(doi: str) -> bool:
     return bool(doi) and bool(_DOI_PATTERN.match(doi))
 
 
-def normalize_doi(doi: str) -> str:
-    """
-    Standardizes DOI to a clean format (no http/https prefix).
-    """
+def strip_doi_prefix(doi: str) -> str:
+    """The bare DOI as written, without a doi.org URL or `doi:` prefix. Case is kept: this is
+    what gets stored in an item's DOI field (Issue #731)."""
     if not doi:
         return ""
-    doi = doi.strip().lower()
     # Remove URL prefixes
-    doi = re.sub(r"^(https?://)?(dx\.)?doi\.org/", "", doi)
+    doi = re.sub(r"^(https?://)?(dx\.)?doi\.org/", "", doi.strip(), flags=re.IGNORECASE)
     # Remove 'doi:' prefix
-    doi = re.sub(r"^doi:\s*", "", doi)
-    return doi
+    return re.sub(r"^doi:\s*", "", doi, flags=re.IGNORECASE)
+
+
+def normalize_doi(doi: str) -> str:
+    """
+    Standardizes DOI for comparison (no http/https prefix, lower case).
+    """
+    return strip_doi_prefix(doi).lower() if doi else ""
 
 
 def normalize_title(title: str) -> str:

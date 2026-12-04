@@ -5,6 +5,7 @@ import requests
 
 from zotero_cli.core.interfaces import MetadataProvider, SearchableMetadataProvider
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.utils.normalization import strip_doi_prefix
 from zotero_cli.infra.base_api_client import BaseAPIClient, is_not_found
 
 logger = logging.getLogger(__name__)
@@ -134,7 +135,7 @@ class OpenAlexAPIClient(BaseAPIClient, MetadataProvider, SearchableMetadataProvi
             authors=authors,
             publication=publication,
             year=str(data.get("publication_year")) if data.get("publication_year") else None,
-            doi=data.get("doi"),
+            doi=strip_doi_prefix(data.get("doi") or "") or None,  # a URL there (#731)
             url=data.get("id"),  # OpenAlex ID is a URL
             pdf_url=pdf_url,
         )

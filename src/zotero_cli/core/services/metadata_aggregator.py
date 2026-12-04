@@ -4,7 +4,7 @@ from typing import List, Optional
 
 from zotero_cli.core.interfaces import MetadataProvider
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.core.utils.normalization import is_valid_doi, normalize_doi
+from zotero_cli.core.utils.normalization import is_valid_doi, normalize_doi, strip_doi_prefix
 from zotero_cli.core.utils.notify import NotifyMixin
 
 
@@ -40,14 +40,15 @@ class MetadataAggregatorService(NotifyMixin):
         """
         results: List[ResearchPaper] = []
 
-        # Fetch from all providers in parallel
+        # Fetch from all providers in parallel, collect in registration order: the order the
+        # answers arrive in must not decide what gets merged (Issue #731)
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(self.providers)) as executor:
-            future_to_provider = {
-                executor.submit(provider.get_paper_metadata, identifier): provider
+            futures = [
+                executor.submit(provider.get_paper_metadata, identifier)
                 for provider in self.providers
-            }
+            ]
 
-            for future in concurrent.futures.as_completed(future_to_provider):
+            for future in futures:
                 try:
                     data = future.result()
                     if data:
@@ -84,6 +85,8 @@ class MetadataAggregatorService(NotifyMixin):
     def _merge_metadata(self, candidates: List[ResearchPaper]) -> ResearchPaper:
         """
         Merges a list of ResearchPaper objects using heuristics to select the best data.
+        The candidates come in provider priority order: where there is no better heuristic,
+        the first one that has a value wins.
         """
         base = ResearchPaper(title="", abstract="")
 
@@ -134,14 +137,10 @@ class MetadataAggregatorService(NotifyMixin):
                 best_venue = p.publication
 
             # IDs
-            if p.doi:
-                best_doi = p.doi
-            if p.arxiv_id:
-                best_arxiv = p.arxiv_id
-            if p.url:
-                best_url = p.url
-            if p.pdf_url:
-                best_pdf_url = p.pdf_url
+            best_doi = best_doi or strip_doi_prefix(p.doi or "") or None
+            best_arxiv = best_arxiv or p.arxiv_id
+            best_url = best_url or p.url
+            best_pdf_url = best_pdf_url or p.pdf_url
 
             # Extra
             if p.extra:
@@ -170,7 +169,7 @@ class MetadataAggregatorService(NotifyMixin):
         base.url = best_url
         base.pdf_url = best_pdf_url
         base.extra = best_extra
-        base.references = list(all_references)
+        base.references = sorted(all_references)
         base.citation_count = len(all_references)
 
         return base
