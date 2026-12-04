@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 ## [Unreleased]
 
 ### 🐛 Fixed
+- **`report audit` no longer passes an item with an empty DOI (#728):** Zotero returns `"DOI": ""` for an empty field, and the "DOI / arXiv ID" rule counted that as having an identifier. A DOI or arXiv ID now has to contain something. Audits that passed because of this will now report the items as missing an identifier (and exit 1).
 - **`import doi` gives the same result every time and stores a bare DOI (#731):** the metadata providers are asked in parallel and their answers were merged in the order they arrived, the last one winning, so identical imports could store different values (a DOI as `https://doi.org/…` in four of six runs). Answers are now merged in the providers' registration order and the first one that has a DOI, arXiv ID, URL or PDF URL wins, whenever it arrives; the reference list is sorted. A `doi.org` URL or `doi:` prefix is stripped (case kept) in the OpenAlex results, in the merge and when an item is written. Items already stored with a URL in the DOI field are not rewritten.
 
 ## [4.3.0] - 2026-11-27
