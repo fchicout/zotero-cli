@@ -1,3 +1,5 @@
+import pytest
+
 from zotero_cli.core.zotero_item import ZoteroItem
 
 
@@ -94,3 +96,32 @@ def test_has_identifier():
         {"key": "C", "data": {"title": "No ID", "version": 1, "itemType": "journalArticle"}}
     )
     assert item_without_id.has_identifier() is False
+
+
+@pytest.mark.parametrize(
+    "data",
+    [{"DOI": ""}, {"DOI": "   "}, {"DOI": "\t\n"}, {}, {"DOI": "", "url": "https://example.org"}],
+)
+def test_an_empty_or_absent_doi_is_not_an_identifier(data):
+    """Issue #728: `report audit` passed items whose DOI field was empty."""
+    item = ZoteroItem.from_raw_zotero_item(
+        {"key": "K", "data": {"itemType": "journalArticle", **data}}
+    )
+
+    assert item.has_identifier() is False
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"DOI": "", "extra": "arXiv: 1706.03762"},
+        {"DOI": "", "url": "https://arxiv.org/abs/1706.03762"},
+        {"DOI": " 10.1000/x "},
+    ],
+)
+def test_an_arxiv_id_or_a_real_doi_still_counts(data):
+    item = ZoteroItem.from_raw_zotero_item(
+        {"key": "K", "data": {"itemType": "journalArticle", **data}}
+    )
+
+    assert item.has_identifier() is True

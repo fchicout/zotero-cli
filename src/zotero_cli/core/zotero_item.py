@@ -83,4 +83,6 @@ class ZoteroItem:
         )
 
     def has_identifier(self) -> bool:
-        return self.doi is not None or self.arxiv_id is not None
+        """A DOI or an arXiv ID with something in it: Zotero returns `"DOI": ""` for an empty
+        field, which is not an identifier (Issue #728)."""
+        return bool((self.doi or "").strip() or (self.arxiv_id or "").strip())
