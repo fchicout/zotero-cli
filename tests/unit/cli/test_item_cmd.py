@@ -5,6 +5,7 @@ import pytest
 
 from zotero_cli.cli.commands.item_cmd import ItemCommand
 from zotero_cli.core.exceptions import NotFound, ZoteroCliError
+from zotero_cli.core.models import Job
 
 
 @pytest.fixture
@@ -30,15 +31,16 @@ def env_vars(monkeypatch):
 def test_item_pdf_fetch_success(mock_clients, env_vars, capsys):
     mock_pdf = mock_clients["pdf_finder"]
     mock_pdf.enqueue_find_pdf.return_value = 123
-
-    mock_job = MagicMock()
-    mock_job.status = "COMPLETED"
-    mock_pdf.job_queue.repo.get_job.return_value = mock_job
+    mock_pdf.job_queue.get_job.return_value = Job(
+        "ITEM1", "fetch_pdf", {"result": {"method": "ArXivResolver"}}, status="COMPLETED"
+    )
 
     args = MagicMock()
     args.verb = "pdf"
     args.pdf_verb = "fetch"
     args.key = "ITEM1"
+    args.collection = None
+    args.file = None
     args.user = False
 
     # We patch asyncio.run to do nothing, but we must avoid recursion.
@@ -49,7 +51,7 @@ def test_item_pdf_fetch_success(mock_clients, env_vars, capsys):
 
     out = capsys.readouterr().out
     assert "Starting resilient PDF discovery for 1 items" in out
-    assert "Discovery workers finished" in out
+    assert "ITEM1  ATTACHED  via ArXivResolver" in out
 
 
 def test_item_add_success(mock_clients, env_vars, capsys):
@@ -75,24 +77,26 @@ def test_item_add_success(mock_clients, env_vars, capsys):
 def test_item_pdf_fetch_failure(mock_clients, env_vars, capsys):
     mock_pdf = mock_clients["pdf_finder"]
     mock_pdf.enqueue_find_pdf.return_value = 456
-
-    mock_job = MagicMock()
-    mock_job.status = "FAILED"
-    mock_job.last_error = "404 Not Found"
-    mock_pdf.job_queue.repo.get_job.return_value = mock_job
+    mock_pdf.job_queue.get_job.return_value = Job(
+        "ITEM2", "fetch_pdf", {}, status="FAILED", last_error="404 Not Found"
+    )
 
     args = MagicMock()
     args.verb = "pdf"
     args.pdf_verb = "fetch"
     args.key = "ITEM2"
+    args.collection = None
+    args.file = None
     args.user = False
 
-    with patch("asyncio.run"):
+    # We patch asyncio.run to do nothing, but we must avoid recursion.
+    # The real fix for unawaited coroutines in CLI tests is to NOT call main()
+    # or ensure everything is synchronous.
+    with patch("asyncio.run"), pytest.raises(ZoteroCliError, match="got no PDF"):
         ItemCommand().execute(args)
 
     out = capsys.readouterr().out
-    assert "Starting resilient PDF discovery for 1 items" in out
-    assert "Discovery workers finished" in out
+    assert "ITEM2  FAILED  404 Not Found" in out
 
 
 def test_item_inspect_success(mock_clients, env_vars, capsys):

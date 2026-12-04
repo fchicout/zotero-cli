@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from zotero_cli.core.interfaces import JobRepository
@@ -35,6 +35,9 @@ class JobQueueService:
     def pop_next_job(self, task_type: str) -> Optional[Job]:
         return self.repo.get_next_pending(task_type, library_id=self.library_id)
 
+    def get_job(self, job_id: int) -> Optional[Job]:
+        return self.repo.get_job(job_id)
+
     def list_jobs(self, task_type: Optional[str] = None, limit: int = 100) -> List[Job]:
         return self.repo.list_jobs(task_type=task_type, library_id=self.library_id, limit=limit)
 
@@ -60,7 +63,9 @@ class JobQueueService:
             job.status = "RETRY"
             # Exponential backoff: 2^attempts * 60 seconds
             wait_seconds = (2**job.attempts) * 60
-            next_retry = datetime.now() + timedelta(seconds=wait_seconds)
+            # UTC, as the queue compares it with SQLite's datetime('now'): in local time a
+            # retry west of Greenwich was due at once and used up every attempt (Issue #729).
+            next_retry = datetime.now(timezone.utc) + timedelta(seconds=wait_seconds)
             job.next_retry_at = next_retry.strftime("%Y-%m-%d %H:%M:%S")
         else:
             job.status = "FAILED"
