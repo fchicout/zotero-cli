@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 import toml
 
-from zotero_cli.core.config import ConfigManager
+from zotero_cli.core.config import ConfigLoader, ConfigManager, tomllib
 
 
 def test_config_manager_save_group_context(tmp_path):
@@ -91,3 +91,45 @@ def test_config_manager_file_not_found(tmp_path):
     # (FileExistsError, WinError 183) instead.
     with pytest.raises((NotADirectoryError, FileExistsError)):
         manager.save_group_context("123")
+
+
+def _write(tmp_path, body):
+    path = tmp_path / "config.toml"
+    path.write_text("[zotero]\n" + body)
+    return path
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ('library_type = "user"\nlibrary_id = "999"\n', "999"),
+        ('library_type = "user"\nlibrary_id = "999"\nuser_id = "5"\n', "5"),
+        ('library_type = "group"\nlibrary_id = "999"\n', None),
+        ('library_id = "999"\n', None),  # no type stated: the default is a group
+    ],
+)
+def test_a_personal_library_id_stands_in_for_a_missing_user_id(
+    tmp_path, monkeypatch, body, expected
+):
+    """Issue #730: configs written by `init` before the fix work without re-running it."""
+    for name in ("ZOTERO_USER_ID", "ZOTERO_LIBRARY_ID", "ZOTERO_LIBRARY_TYPE"):
+        monkeypatch.delenv(name, raising=False)
+
+    assert ConfigLoader(_write(tmp_path, body)).load().user_id == expected
+
+
+def test_switching_from_a_personal_library_writes_the_user_id_down(tmp_path):
+    path = _write(tmp_path, 'library_type = "user"\nlibrary_id = "999"\n')
+
+    ConfigManager(path).save_group_context("123")
+
+    saved = tomllib.loads(path.read_text())["zotero"]
+    assert saved == {"library_type": "group", "library_id": "123", "user_id": "999"}
+
+
+def test_switching_between_groups_adds_no_user_id(tmp_path):
+    path = _write(tmp_path, 'library_type = "group"\nlibrary_id = "999"\n')
+
+    ConfigManager(path).save_group_context("123")
+
+    assert "user_id" not in tomllib.loads(path.read_text())["zotero"]

@@ -3,7 +3,10 @@ import stat
 import sys
 from unittest.mock import patch
 
+import pytest
+
 from zotero_cli.cli.main import main
+from zotero_cli.core.config import tomllib
 from zotero_cli.core.models import KeyIdentity
 
 
@@ -110,7 +113,7 @@ def test_init_command_user_library(tmp_path, capsys):
     config_file = tmp_path / "config.toml"
 
     # api_key, lib_type, lib_id, ss_key, up_email
-    # Note: user_id and target_group should be skipped for 'user' type in current implementation
+    # The user ID isn't asked for a personal library: it is the library ID (Issue #730)
     inputs = ["user_key", "user", "my_uid", "ss_key", "", ""]
 
     with (
@@ -131,7 +134,7 @@ def test_init_command_user_library(tmp_path, capsys):
     content = config_file.read_text()
     assert 'library_type = "user"' in content
     assert 'library_id = "my_uid"' in content
-    assert "user_id =" not in content
+    assert 'user_id = "my_uid"' in content
     assert "target_group =" not in content
 
 
@@ -306,3 +309,47 @@ def test_init_takes_the_group_id_from_a_url(tmp_path, capsys):
     assert data["library_id"] == "6287212"
     assert data["library_type"] == "group"
     assert "group's number" in capsys.readouterr().out
+
+
+def _run_wizard(config_file, inputs, identity):
+    with (
+        patch("rich.prompt.Prompt.ask", side_effect=inputs),
+        patch("rich.prompt.Confirm.ask", return_value=True),
+        patch("zotero_cli.infra.zotero_api.ZoteroAPIClient.resolve_key_identity", **identity),
+        patch("zotero_cli.infra.factory.GatewayFactory.get_zotero_gateway") as get_gateway,
+    ):
+        get_gateway.return_value.verify_credentials.return_value = True
+        with patch.object(sys, "argv", ["zotero-cli", "--config", str(config_file), "init"]):
+            main()
+    return tomllib.loads(config_file.read_text())["zotero"]
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        {"return_value": KeyIdentity(user_id=999, username="janedoe", access={})},
+        {"side_effect": Exception("no network in unit tests")},
+    ],
+)
+def test_a_personal_library_gets_its_user_id_saved(tmp_path, identity):
+    """Issue #730: `system groups` needs it, and the wizard knows it."""
+    saved = _run_wizard(
+        tmp_path / "config.toml", ["test_api_key", "user", "999", "", "", ""], identity
+    )
+
+    assert saved["user_id"] == "999"
+
+
+def test_running_init_again_keeps_the_user_id(tmp_path):
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        '[zotero]\napi_key = "k"\nlibrary_id = "999"\nlibrary_type = "user"\nuser_id = "999"\n'
+    )
+
+    saved = _run_wizard(
+        config_file,
+        ["k", "user", "999", "", "", ""],
+        {"side_effect": Exception("no network in unit tests")},
+    )
+
+    assert saved["user_id"] == "999"

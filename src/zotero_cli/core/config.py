@@ -177,6 +177,11 @@ class ConfigLoader:
                 f"Error: library_type must be 'user' or 'group', got: {library_type!r}"
             )
 
+        # A personal library's ID is the user's ID, so a config without user_id works too
+        # (Issue #730). Only when the type is stated: the default type is "group".
+        if not user_id and library_type == "user":
+            user_id = library_id
+
         # Extra keys
         ss_key = os.environ.get("SEMANTIC_SCHOLAR_API_KEY") or file_config.get(
             "semantic_scholar_api_key"
@@ -263,7 +268,17 @@ class ConfigManager:
         Updates the library_id and library_type in the config file to point to a group.
         Preserves other keys.
         """
-        self.update_config({"library_id": group_id, "library_type": "group"})
+        updates = {"library_id": group_id, "library_type": "group"}
+        # Leaving a personal library: its ID is the user's ID, which would be lost with
+        # the library_id it stands in for (Issue #730).
+        current = ConfigLoader(self.config_path)._load_from_file()
+        if (
+            current.get("library_type") == "user"
+            and current.get("library_id")
+            and not current.get("user_id")
+        ):
+            updates["user_id"] = str(current["library_id"])
+        self.update_config(updates)
 
     def update_config(self, updates: Dict[str, Any]) -> None:
         """
