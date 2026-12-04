@@ -17,7 +17,7 @@ from zotero_cli.core.models import (
     ZoteroQuery,
 )
 from zotero_cli.core.utils.collection_resolver import resolve_collection_key
-from zotero_cli.core.utils.normalization import normalize_doi
+from zotero_cli.core.utils.normalization import normalize_doi, strip_doi_prefix
 from zotero_cli.core.utils.url_safety import (
     ResponseTooLargeError,
     UnsafeURLError,
@@ -461,7 +461,7 @@ class ZoteroAPIClient(ZoteroGateway):
             payload["extra"] = paper.extra
 
         if paper.doi:
-            payload["DOI"] = paper.doi
+            payload["DOI"] = strip_doi_prefix(paper.doi)
         if paper.publication:
             payload["publicationTitle"] = paper.publication
         if paper.year:
@@ -589,7 +589,7 @@ class ZoteroAPIClient(ZoteroGateway):
         if paper.url:
             item_payload["url"] = paper.url
         if paper.doi:
-            item_payload["DOI"] = paper.doi
+            item_payload["DOI"] = strip_doi_prefix(paper.doi)
         if paper.year:
             item_payload["date"] = paper.year
 

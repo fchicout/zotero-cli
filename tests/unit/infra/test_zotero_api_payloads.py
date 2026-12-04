@@ -45,3 +45,12 @@ def test_an_explicit_url_wins_and_empty_optional_fields_are_left_out() -> None:
 
     assert payload["url"] == "https://example.org/p"
     assert set(payload) == {"itemType", "title", "abstractNote", "creators", "collections", "url"}
+
+
+def test_an_article_payload_never_holds_a_doi_org_url() -> None:
+    """Issue #731: the DOI field gets the bare DOI, whatever the source wrote."""
+    paper = _paper(doi="https://doi.org/10.1000/AbC")
+
+    payload = ZoteroAPIClient._build_article_payload(paper, [], "COLL")
+
+    assert payload["DOI"] == "10.1000/AbC"

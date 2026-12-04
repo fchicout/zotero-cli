@@ -46,6 +46,7 @@ def test_get_paper_metadata_success(client):
         assert paper.publication == "Journal X"
         assert paper.year == "2023"
         assert paper.pdf_url == "http://example.com/test.pdf"
+        assert paper.doi == "10.1000/123"  # OpenAlex sends a URL (Issue #731)
 
 
 def test_get_paper_metadata_not_found(client):
