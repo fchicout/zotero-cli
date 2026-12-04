@@ -2,12 +2,19 @@
 (Issue #436), used by the offline gateway so it never locks Zotero Desktop's database."""
 
 import atexit
+import logging
 import os
 import shutil
 import sqlite3
 import tempfile
 import threading
 from typing import Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+# (mtime_ns, size) of the database file and of its write-ahead log.
+_Signature = Tuple[int, int, int, int]
+_COPY_ATTEMPTS = 3
 
 # --- One shadow copy per process (Issue #436) ---
 #
@@ -17,7 +24,7 @@ from typing import Dict, List, Optional, Tuple
 # keyed by the file's identity, so a changed database (after `item trash`)
 # is copied again.
 _shadow_lock = threading.Lock()
-_shadows: Dict[Tuple[str, int, int], str] = {}
+_shadows: Dict[Tuple[str, _Signature], str] = {}
 # One connection per thread to the current copy, shared by every gateway
 # (`serve` runs handlers in a threadpool; a connection stays in its thread).
 _thread_state = threading.local()
@@ -46,11 +53,51 @@ def _shadow_parent() -> Optional[str]:
     return path
 
 
+def _signature(database_path: str) -> _Signature:
+    """What changes when the database does. In WAL mode a write goes to "-wal" and
+    leaves the main file's mtime and size as they were until a checkpoint."""
+    main = os.stat(database_path)
+    try:
+        wal = os.stat(database_path + "-wal")
+    except FileNotFoundError:
+        return (main.st_mtime_ns, main.st_size, 0, 0)
+    return (main.st_mtime_ns, main.st_size, wal.st_mtime_ns, wal.st_size)
+
+
+def _copy_private(source: str, target: str) -> None:
+    """Copies `source` into a file created 0600, replacing `target`."""
+    if os.path.exists(target):
+        os.remove(target)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as dst, open(source, "rb") as src:
+        shutil.copyfileobj(src, dst)
+
+
+def _copy_database(source: str, target: str) -> None:
+    """The database and its write-ahead log, which holds the latest changes while
+    Zotero runs or after it didn't close cleanly: the main file alone is out of date.
+    SQLite replays the log when it opens the copy. Retried if the source changes
+    meanwhile, so that a checkpoint doesn't split the pair."""
+    for _ in range(_COPY_ATTEMPTS):
+        before = _signature(source)
+        _copy_private(source, target)
+        try:
+            _copy_private(source + "-wal", target + "-wal")
+        except FileNotFoundError:
+            if os.path.exists(target + "-wal"):
+                os.remove(target + "-wal")
+        if _signature(source) == before:
+            return
+    logger.warning(
+        "The Zotero database kept changing while it was copied; results may be incomplete. "
+        "Run the command again when Zotero is idle."
+    )
+
+
 def _shadow_copy(database_path: str) -> str:
     """The process-wide copy of `database_path`, made on first use."""
     real = os.path.realpath(database_path)
-    st = os.stat(real)
-    key = (real, st.st_mtime_ns, st.st_size)
+    key = (real, _signature(real))
     with _shadow_lock:
         cached = _shadows.get(key)
         if cached and os.path.exists(cached):
@@ -70,9 +117,7 @@ def _shadow_copy(database_path: str) -> str:
         # holds an exclusive lock on the live database while it runs.
         temp_dir = tempfile.mkdtemp(prefix="zotero_cli_shadow_", dir=_shadow_parent())
         temp_path = os.path.join(temp_dir, "zotero.sqlite")
-        fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as dst, open(real, "rb") as src:
-            shutil.copyfileobj(src, dst)
+        _copy_database(real, temp_path)
         _shadows[key] = temp_path
         return temp_path
 
