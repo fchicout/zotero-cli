@@ -1,5 +1,6 @@
 import argparse
 import sys
+from typing import Dict
 
 from rich.markup import escape
 from rich.table import Table
@@ -23,6 +24,7 @@ from zotero_cli.cli.commands.item_args import (
     add_update_verb,
 )
 from zotero_cli.cli.commands.item_inspect import InspectCommand, add_inspect_verb
+from zotero_cli.cli.commands.pdf_fetch_report import report_pdf_fetch
 from zotero_cli.cli.flags import (
     user_flag,
 )
@@ -502,8 +504,9 @@ class ItemCommand(BaseCommand):
             if args.collection:
                 col_id = gateway.get_collection_id_by_name(args.collection)
                 if col_id:
-                    items = gateway.get_items_in_collection(col_id)
-                    keys.extend([i.key for i in items])
+                    # References only: an attachment or note can't take a PDF.
+                    items = gateway.get_items_in_collection(col_id, top_only=True)
+                    keys.extend(i.key for i in items if i.item_type not in ("attachment", "note"))
                 else:
                     raise NotFound(f"Collection '{args.collection}' not found.")
 
@@ -527,8 +530,9 @@ class ItemCommand(BaseCommand):
                     seen.add(k)
 
             # Enqueue all
+            jobs: Dict[str, int] = {}
             for k in unique_keys:
-                jid = pdf_finder.enqueue_find_pdf(k)
+                jid = jobs[k] = pdf_finder.enqueue_find_pdf(k)
                 if args.details:
                     console.print(
                         f"Enqueued discovery job {safe_markup(jid)} for item {safe_markup(k)}"
@@ -541,6 +545,7 @@ class ItemCommand(BaseCommand):
 
             asyncio.run(pdf_finder.process_jobs())
             console.print("[bold green]Discovery workers finished.[/bold green]")
+            report_pdf_fetch(console, pdf_finder.job_queue, jobs)
 
         elif args.pdf_verb == "strip":
             purge_service = GatewayFactory.get_purge_service(force_user=force_user)

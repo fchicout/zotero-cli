@@ -274,6 +274,17 @@ Attempt to fetch and attach a missing PDF for a single item.
 zotero-cli item pdf fetch --key "ITEMKEY"
 ```
 
+`--collection` and `--file` fetch for several items. Each item gets a result line, then a summary:
+
+```text
+ABCD1234  ATTACHED  via ArXivResolver
+EFGH5678  FAILED  UnpaywallResolver: 403 Forbidden ...
+
+Attached 1 of 2.
+```
+
+The exit status is `0` when every item got a PDF, `7` when only some did, and `1` when none did (see [Exit Codes](../EXIT_CODES.md)). Failed jobs stay in the queue (`zotero-cli system jobs list`) and are retried after a delay by `zotero-cli system jobs run --type fetch_pdf`.
+
 #### `pdf strip`
 
 Remove all PDF attachments from a single item.
