@@ -9,6 +9,9 @@ from zotero_cli.core.utils.terminal_safety import SafeConsole as Console
 from zotero_cli.core.utils.terminal_safety import safe_markup
 
 _REASON_LENGTH = 200
+_ATTACHED = "ATTACHED"
+_FAILED = "FAILED"
+_RETRY = "RETRY"
 
 
 def report_pdf_fetch(console: Console, queue: JobQueueService, jobs: Dict[str, int]) -> None:
@@ -19,8 +22,8 @@ def report_pdf_fetch(console: Console, queue: JobQueueService, jobs: Dict[str, i
     for key, job_id in jobs.items():
         job = queue.get_job(job_id)
         status, detail = _outcome(job)
-        attached += status == "ATTACHED"
-        will_retry = will_retry or (job is not None and job.status == "RETRY")
+        attached += status == _ATTACHED
+        will_retry = will_retry or (job is not None and job.status == _RETRY)
         line = f"{key}  {status}  {detail}"
         console.print(safe_markup(line), soft_wrap=True)
 
@@ -42,13 +45,13 @@ def report_pdf_fetch(console: Console, queue: JobQueueService, jobs: Dict[str, i
 
 def _outcome(job: Optional[Job]) -> tuple[str, str]:
     if job is None:
-        return "FAILED", "the job is gone from the queue"
+        return _FAILED, "the job is gone from the queue"
     if job.status == "COMPLETED":
         method = job.payload.get("result", {}).get("method")
-        return "ATTACHED", f"via {method}" if method else ""
-    if job.status not in ("RETRY", "FAILED"):
+        return _ATTACHED, f"via {method}" if method else ""
+    if job.status not in (_RETRY, _FAILED):
         return "PENDING", "not processed in this run"
     reason = " ".join((job.last_error or "unknown error").removeprefix("Errors: ").split())
     if len(reason) > _REASON_LENGTH:
         reason = reason[: _REASON_LENGTH - 3] + "..."
-    return "FAILED", reason
+    return _FAILED, reason
