@@ -1,6 +1,7 @@
 """Issue #729: `item pdf fetch` reports what happened, and its retries wait."""
 
 import argparse
+import asyncio
 
 import pytest
 
@@ -44,8 +45,9 @@ def test_some_attached_is_a_partial_failure(queue, capsys):
         queue, {"AAAA": (True, "ArXivResolver"), "BBBB": (False, "UnpaywallResolver: 403\nmore")}
     )
 
+    console = SafeConsole()
     with pytest.raises(PartialFailure, match="1 of 2 item.*system jobs list") as raised:
-        report_pdf_fetch(SafeConsole(), queue, jobs)
+        report_pdf_fetch(console, queue, jobs)
 
     assert raised.value.exit_code == 7
     out = capsys.readouterr().out
@@ -57,8 +59,9 @@ def test_some_attached_is_a_partial_failure(queue, capsys):
 def test_none_attached_exits_1(queue, capsys):
     jobs = _run(queue, {"AAAA": (False, "x" * 500)})
 
+    console = SafeConsole()
     with pytest.raises(ZoteroCliError) as raised:
-        report_pdf_fetch(SafeConsole(), queue, jobs)
+        report_pdf_fetch(console, queue, jobs)
 
     assert raised.value.exit_code == 1
     assert "x" * 197 + "..." in capsys.readouterr().out
@@ -67,8 +70,9 @@ def test_none_attached_exits_1(queue, capsys):
 def test_unprocessed_and_missing_jobs_are_not_successes(queue, capsys):
     jobs = {"AAAA": queue.enqueue("AAAA", "fetch_pdf", {}), "BBBB": 999}
 
+    console = SafeConsole()
     with pytest.raises(ZoteroCliError):
-        report_pdf_fetch(SafeConsole(), queue, jobs)
+        report_pdf_fetch(console, queue, jobs)
 
     out = capsys.readouterr().out
     assert "AAAA  PENDING" in out
@@ -120,7 +124,7 @@ def test_a_collection_queues_references_only(monkeypatch, capsys):
             return 1
 
         async def process_jobs(self):
-            return None
+            await asyncio.sleep(0)
 
     factory = item_cmd.GatewayFactory
     monkeypatch.setattr(factory, "get_zotero_gateway", lambda **kwargs: Gateway())

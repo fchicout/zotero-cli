@@ -92,8 +92,9 @@ def test_item_pdf_fetch_failure(mock_clients, env_vars, capsys):
     # We patch asyncio.run to do nothing, but we must avoid recursion.
     # The real fix for unawaited coroutines in CLI tests is to NOT call main()
     # or ensure everything is synchronous.
+    command = ItemCommand()
     with patch("asyncio.run"), pytest.raises(ZoteroCliError, match="got no PDF"):
-        ItemCommand().execute(args)
+        command.execute(args)
 
     out = capsys.readouterr().out
     assert "ITEM2  FAILED  404 Not Found" in out
