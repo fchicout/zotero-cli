@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-12-05
+
+A patch release of fixes. Two of them can make a script see a failure where it used to see success: `item pdf fetch` now exits non-zero when an item gets no PDF, and `report audit` now flags items whose DOI is empty.
+
 ### 🐛 Fixed
 - **`item pdf fetch` says whether it attached anything (#729):** it printed the same two lines and exited 0 either way. It now prints one result per item and a summary, and exits 1 when no item got a PDF or 7 when only some did. With `--collection`, attachments and notes are no longer queued.
 - **A failed job waits before it is retried:** the retry time was stored in local time and compared in UTC, so west of Greenwich one command used up all five attempts at once (and east of it, retries came hours late).
