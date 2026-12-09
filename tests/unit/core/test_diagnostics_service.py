@@ -77,6 +77,8 @@ def test_semantic_scholar_failed_none_response(mock_gateway, mock_aggregator):
     service = make_service(mock_gateway, mock_aggregator, config)
     result = result_for(service.run_checks(), "Semantic Scholar")
     assert result.status == "FAILED"
+    assert "60 days" in result.details
+    assert "semanticscholar.org" in result.details
 
 
 def test_unpaywall_not_configured(mock_gateway, mock_aggregator, base_config):

@@ -30,7 +30,7 @@ library_type = "user"
 
 # (Optional) External API Keys. Leave them commented out until you have real
 # values: a placeholder is sent to the service as if it were a key.
-# semantic_scholar_api_key = "..."
+# semantic_scholar_api_key = "..."  # Semantic Scholar removes a key not used for 60 days
 # core_api_key = "..."  # Free registration at core.ac.uk/services/api
 # openalex_api_key = "..."  # Free account at openalex.org; a daily usage allowance
 # ncbi_api_key = "..."
