@@ -258,5 +258,7 @@ def test_a_429_while_fetching_a_page_is_a_clear_unavailable_error(monkeypatch):
 
     monkeypatch.setattr(arxiv_lib, "_client", lambda: _FakeArxivClient(_http_error(429)))
 
+    gateway = ArxivLibGateway()
+
     with pytest.raises(Unavailable, match="rate limiting"):
-        ArxivLibGateway().search_page("agile")
+        gateway.search_page("agile")
