@@ -2,6 +2,7 @@
 (Issue #752): `search`, `count` and `search_page` from five small hooks, so that each new source
 is a description of its request and its answer, not another copy of the paging loop."""
 
+import logging
 from abc import abstractmethod
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
@@ -12,6 +13,8 @@ from zotero_cli.core.interfaces import (
 )
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient
+
+logger = logging.getLogger(__name__)
 
 
 class PagedSearchClient(
@@ -44,7 +47,15 @@ class PagedSearchClient(
         return self._map_to_research_paper(record)
 
     def _search_extras(self, sort_by: str, sort_order: str) -> Dict[str, Any]:
-        """Extra request parameters for a `search` (a provider that can sort adds them)."""
+        """Extra request parameters for a `search` (a provider that can sort adds them). By
+        default none: the provider's relevance order is used, and a request to sort says so."""
+        if sort_by != "relevance":
+            logger.debug(
+                "%s does not sort by %s (%s); its relevance order is used.",
+                self._provider_label(),
+                sort_by,
+                sort_order,
+            )
         return {}
 
     def _fetch_page(

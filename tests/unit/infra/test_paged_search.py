@@ -180,3 +180,13 @@ def test_the_existing_providers_answer_with_a_total_and_a_page(
 
     assert (total, [p.title for p in papers]) == (77, ["A"])
     assert len(seen) == 1
+
+
+def test_a_provider_that_cannot_sort_adds_nothing_and_says_so(caplog):
+    client = _Fake()
+
+    with caplog.at_level("DEBUG"):
+        assert client._search_extras("relevance", "descending") == {}
+        assert client._search_extras("submittedDate", "ascending") == {}
+
+    assert "does not sort by submittedDate" in caplog.text
