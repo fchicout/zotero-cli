@@ -38,6 +38,21 @@ Each client paces its requests to the host and uses the timeout below. The table
 | `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/api/ ; no limit per second found; the project default of about 3 requests/s |
 | `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 
+### Query dialects
+
+Each source writes a question in its own query language. A `QuerySpec` (`terms`, `match` = `any` or `all`, `fields` = `title_and_abstract` or `anywhere`) says what is asked, and a provider's `build_query(spec)` returns its dialect, or raises `Unsupported` where the source cannot express it. A source that cannot limit a search to the title and abstract says "anywhere only"; the table shows `agile OR scrum` for each (a test keeps it equal to what the code builds).
+
+<!-- query-dialects:begin -->
+| Source | Limits to | `agile` or `scrum` |
+| :--- | :--- | :--- |
+| arXiv | title and abstract | `(ti:agile OR abs:agile) OR (ti:scrum OR abs:scrum)` |
+| OpenAlex | anywhere only | `agile OR scrum` |
+| CORE | anywhere only | `agile OR scrum` |
+| DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
+| Semantic Scholar | anywhere only | `not supported (no OR operator)` |
+| BDTD (VuFind) | anywhere only | `agile OR scrum` |
+<!-- query-dialects:end -->
+
 ## Providers
 
 | Provider | Used for | Endpoint | Terms / API documentation |

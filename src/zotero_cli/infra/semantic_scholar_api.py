@@ -8,6 +8,7 @@ from zotero_cli.core.interfaces import (
     MetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.query_spec import QuerySpec, Unsupported
 from zotero_cli.infra.base_api_client import is_not_found
 from zotero_cli.infra.paged_search import PagedSearchClient
 
@@ -85,6 +86,15 @@ class SemanticScholarAPIClient(PagedSearchClient, MetadataProvider):
         except Exception as e:
             self._report(e, f"fetching metadata for {identifier}")
             return None
+
+    def build_query(self, spec: QuerySpec) -> str:
+        """Its plain search has no OR operator: only a single term can be asked (Issue #751)."""
+        if len(spec.terms) > 1:
+            raise Unsupported(
+                "Semantic Scholar's plain search has no OR operator, so it cannot be asked "
+                f"for {len(spec.terms)} terms at once; ask for one term, or use another source."
+            )
+        return super().build_query(spec)
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False

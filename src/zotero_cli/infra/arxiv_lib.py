@@ -6,6 +6,13 @@ import arxiv
 from zotero_cli.core.exceptions import Unavailable
 from zotero_cli.core.interfaces import ArxivGateway, CountedSearchProvider
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.query_spec import (
+    FIELDS_ANYWHERE,
+    FIELDS_TITLE_ABSTRACT,
+    QuerySpec,
+    combine,
+    quote,
+)
 from zotero_cli.core.utils.rate_policies import policy_for
 
 DOI_REGEX = r"10\.\d{4,9}/[-._;()/:a-zA-Z0-9]+"
@@ -38,6 +45,20 @@ _MAX_PAGE = 2000
 
 
 class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
+    query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+
+    def build_query(self, spec: QuerySpec) -> str:
+        """arXiv's own dialect: `ti:` and `abs:` limit a term to the title and abstract, `all:`
+        searches every field (Issue #751)."""
+
+        def term_expression(term: str) -> str:
+            word = quote(term)
+            if spec.fields == FIELDS_TITLE_ABSTRACT:
+                return f"ti:{word} OR abs:{word}"
+            return f"all:{word}"
+
+        return combine(spec, term_expression)
+
     def search(
         self,
         query: str,

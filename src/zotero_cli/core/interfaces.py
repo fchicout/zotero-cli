@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, FrozenSet, Iterator, List, Optional, Tuple
 
 from .exceptions import ZoteroCliError
 from .models import (
@@ -10,6 +10,7 @@ from .models import (
     WriteStatus,
     ZoteroQuery,
 )
+from .query_spec import FIELDS_ANYWHERE, QuerySpec, Unsupported, combine, quote
 from .zotero_item import ZoteroItem
 
 
@@ -269,6 +270,11 @@ class SearchableMetadataProvider(ABC):
     callers can treat every searchable source the same way.
     """
 
+    # The scopes `build_query` can limit a search to: "title_and_abstract" and/or "anywhere"
+    # (the provider's default fields, which may include the full text). A caller reads this to
+    # tell where a source can only search everywhere (Issue #751).
+    query_scopes: ClassVar[FrozenSet[str]] = frozenset({FIELDS_ANYWHERE})
+
     @abstractmethod
     def search(
         self,
@@ -278,6 +284,17 @@ class SearchableMetadataProvider(ABC):
         sort_order: str = "descending",
     ) -> Iterator[ResearchPaper]:
         pass
+
+    def build_query(self, spec: QuerySpec) -> str:
+        """The question `spec` in this provider's own dialect, to pass to `search`/`count`.
+        Raises `Unsupported` when the provider cannot express it. The default is the plain
+        words joined with OR / AND, for a provider that has no field syntax."""
+        if spec.fields not in self.query_scopes:
+            raise Unsupported(
+                f"{type(self).__name__} cannot limit a search to {spec.fields}; "
+                f"it supports: {', '.join(sorted(self.query_scopes))}."
+            )
+        return combine(spec, quote)
 
 
 class CountableMetadataProvider(ABC):
