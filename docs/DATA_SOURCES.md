@@ -47,6 +47,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | :--- | :--- | :--- |
 | arXiv | title and abstract | `(ti:agile OR abs:agile) OR (ti:scrum OR abs:scrum)` |
 | OpenAlex | anywhere only | `agile OR scrum` |
+| PubMed | title and abstract | `agile[tiab] OR scrum[tiab]` |
 | CORE | anywhere only | `agile OR scrum` |
 | DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
 | Semantic Scholar | anywhere only | `not supported (no OR operator)` |
@@ -63,7 +64,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | OpenAlex | Metadata, open-access PDFs (optional API key: `openalex_api_key`) | `api.openalex.org` | <https://docs.openalex.org/> |
 | Unpaywall | Open-access PDF locations | `api.unpaywall.org` | <https://unpaywall.org/products/api> |
 | arXiv | Metadata, PDFs | `export.arxiv.org`, `arxiv.org` | <https://info.arxiv.org/help/api/tou.html> |
-| PubMed / NCBI E-utilities | Metadata, PMID/PMC conversion | `eutils.ncbi.nlm.nih.gov`, `www.ncbi.nlm.nih.gov` | <https://www.ncbi.nlm.nih.gov/books/NBK25497/> |
+| PubMed / NCBI E-utilities | Metadata, PMID/PMC conversion, search and count (ESearch) | `eutils.ncbi.nlm.nih.gov`, `www.ncbi.nlm.nih.gov` | <https://www.ncbi.nlm.nih.gov/books/NBK25497/> |
 | CORE | Search | `api.core.ac.uk` | <https://core.ac.uk/terms> |
 | DOAJ | Search | `doaj.org/api` | <https://doaj.org/api/> |
 | DBLP | Search | `dblp.org` | <https://dblp.org/faq/> |
