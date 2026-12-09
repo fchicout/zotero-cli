@@ -123,13 +123,6 @@ def test_search_non_relevance_sort_sets_sort_param(client):
     assert mock_get.call_args.kwargs["params"]["sort"] == "publication_date:asc"
 
 
-def test_search_error_stops_iteration(client):
-    with patch.object(client, "_get", side_effect=requests.exceptions.ConnectionError("boom")):
-        results = list(client.search("topic"))
-
-    assert results == []
-
-
 def test_api_key_is_sent_on_every_request():
     """Issue #420: a configured key goes out as `api_key=` on each call."""
     keyed = OpenAlexAPIClient(email="a@b.c", api_key="oa-secret-123")

@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+### 🐛 Fixed
+- **A failed `count()` or `search()` no longer looks like "no results" (#750):** on CORE, DOAJ, Semantic Scholar, OpenAlex (search) and BDTD (search), a refused or failed request logged an error and returned `0` or an empty search, so a statistic built on it was silently wrong. These calls now raise `Unavailable` (exit 5), or `RateLimited` for HTTP 429, with a message that names the provider and says what to do. This is a behaviour change for code that relied on the `0`.
+
 ## [4.3.1] - 2026-12-05
 
 A patch release of fixes. Two of them can make a script see a failure where it used to see success: `item pdf fetch` now exits non-zero when an item gets no PDF, and `report audit` now flags items whose DOI is empty.

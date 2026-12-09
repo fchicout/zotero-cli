@@ -39,8 +39,6 @@ def test_a_batch_gets_one_warning_and_no_traceback(monkeypatch, caplog, status):
 
     for number in range(3):
         assert client.get_paper_metadata(f"10.1000/{number}") is None
-    assert list(client.search("q")) == []
-    assert client.count("q") == 0
 
     [warning] = _shown(caplog)
     assert warning.levelno == logging.WARNING
