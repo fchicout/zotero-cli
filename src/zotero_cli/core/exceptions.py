@@ -47,6 +47,15 @@ class Unavailable(ZoteroCliError):
     exit_code = 5
 
 
+class RateLimited(Unavailable):
+    """A provider refused the request because of its rate limit (HTTP 429; exit 5)."""
+
+
+class QuotaExhausted(RateLimited):
+    """A provider's allowance for the day or month is spent: waiting a few seconds won't
+    help (exit 5)."""
+
+
 class Conflict(ZoteroCliError):
     """The object changed since the version the command acted on (exit 6)."""
 

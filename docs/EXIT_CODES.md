@@ -9,7 +9,7 @@ zotero-cli exits with one of these codes, so scripts and agents can tell what ha
 | `2` | Usage error | a missing or conflicting argument, a collection name that matches several collections, a confirmation needed but no terminal to ask on (pass `--force` / `--yes`) |
 | `3` | Not found | a key, collection or file you named doesn't exist |
 | `4` | Authentication | the API key was rejected or lacks access to the library |
-| `5` | Unavailable | the network or the Zotero service failed after retries |
+| `5` | Unavailable | the network or the Zotero service failed after retries; a metadata provider failed or rate-limited a search or count (never reported as "0 results") |
 | `6` | Conflict | the object changed since the version the command acted on |
 | `7` | Partial failure | part of a batch failed; the rest was applied (a `system backup` or `collection backup` that could not save every file: the archive is written and its `errors.log` lists what is missing; `item pdf fetch` when only some items got a PDF) |
 | `130` | Interrupted | Ctrl-C |

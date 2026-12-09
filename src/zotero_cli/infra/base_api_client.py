@@ -12,6 +12,7 @@ from tenacity import (
     wait_exponential,
 )
 
+from zotero_cli.core.exceptions import RateLimited, Unavailable
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.utils.host_throttle import HOST_THROTTLE, host_of
 from zotero_cli.core.utils.retry_after import parse_retry_after
@@ -20,7 +21,10 @@ from zotero_cli.core.utils.user_agent import user_agent
 # Configure logging
 logger = logging.getLogger(__name__)
 
-__all__ = ["BaseAPIClient", "is_not_found", "user_agent"]
+__all__ = ["BaseAPIClient", "REQUEST_ERRORS", "is_not_found", "user_agent"]
+
+# What a request or the reading of its answer can fail with (JSON errors are ValueErrors).
+REQUEST_ERRORS = (requests.exceptions.RequestException, ValueError)
 
 # Rate-limit policy (Issue #420): a 429 is retried at most this many times,
 # waiting what the provider's Retry-After asks, and never more than this long
@@ -73,6 +77,39 @@ class BaseAPIClient(ABC):
         # an API-key-aware rate, like pubmed_api.py/semantic_scholar_api.py)
         # pass min_request_interval=0 to opt out of this redundant layer.
         self.min_request_interval = min_request_interval
+
+    # What a message calls this provider; the class name without "APIClient" when unset.
+    provider_name: str = ""
+
+    def _provider_label(self) -> str:
+        return self.provider_name or type(self).__name__.removesuffix("APIClient")
+
+    def _failure(self, error: Exception, doing: str) -> Unavailable:
+        """A failed request or unreadable answer as the CLI's own error (exit 5), so that a
+        caller can tell "the service failed" from "no results" (Issue #750). `doing` finishes
+        the sentence "<provider> could not be asked for ..." with what was attempted."""
+        name = self._provider_label()
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        if status == 429:
+            return RateLimited(
+                f"{name} is rate limiting requests (HTTP 429) while {doing}. Try again later."
+            )
+        if status in (401, 403):
+            advice = (
+                "Check the API key for this provider, or remove it."
+                if getattr(self, "api_key", None)
+                else "Try again later, or configure an API key for this provider."
+            )
+            return Unavailable(
+                f"{name} refused the request (HTTP {status}) while {doing}. {advice}"
+            )
+        if status is not None:
+            return Unavailable(f"{name} answered HTTP {status} while {doing}; try again later.")
+        if isinstance(error, requests.exceptions.Timeout):
+            return Unavailable(f"{name} did not answer in time while {doing}; try again later.")
+        if isinstance(error, requests.exceptions.ConnectionError):
+            return Unavailable(f"{name} could not be reached while {doing}.")
+        return Unavailable(f"{name} sent an answer that could not be read while {doing}.")
 
     def _apply_rate_limit(self) -> None:
         """Waits for this host's turn (process-wide, Issue #715)."""
