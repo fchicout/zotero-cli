@@ -39,6 +39,10 @@ class PagedSearchClient(
     def _map_to_research_paper(self, record: Any) -> ResearchPaper:
         """One record as a paper."""
 
+    def _map_hit(self, record: Any) -> ResearchPaper:
+        """A search result as a paper; by default the same as any record."""
+        return self._map_to_research_paper(record)
+
     def _fetch_page(
         self, query: str, offset: int, limit: int, doing: str, count_only: bool = False
     ) -> Dict[str, Any]:
@@ -60,7 +64,7 @@ class PagedSearchClient(
         data = self._fetch_page(
             query, 0, max(1, min(max_results, self.max_per_page)), "searching for"
         )
-        papers = [self._map_to_research_paper(r) for r in self._records(data)[:max_results]]
+        papers = [self._map_hit(r) for r in self._records(data)[:max_results]]
         return self._number(self._total(data)), papers
 
     def search(
@@ -80,7 +84,7 @@ class PagedSearchClient(
             if not records:
                 return
             for record in records:
-                yield self._map_to_research_paper(record)
+                yield self._map_hit(record)
                 fetched += 1
                 if fetched >= max_results:
                     return
