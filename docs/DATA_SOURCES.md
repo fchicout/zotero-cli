@@ -26,7 +26,7 @@ Each client paces its requests to the host and uses the timeout below. The table
 | `api.archives-ouvertes.fr` | 0.34 |  |  | 10 | https://api.archives-ouvertes.fr/docs ; no limit per second found; the project default of about 3 requests/s |
 | `api.core.ac.uk` | 0.34 |  | 3,000 requests a month with a free key | 10 | https://core.ac.uk/services/api ; no limit per second found; the project default of about 3 requests/s |
 | `api.crossref.org` | 0.34 |  |  | 10 | https://api.crossref.org/ ; no limit per second found; the project default of about 3 requests/s |
-| `api.ies.ed.gov` | 0.34 |  |  | 10 | https://eric.ed.gov/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.ies.ed.gov` | 0.34 |  |  | 10 | https://eric.ed.gov/?api ; no limit found; no limit per second found; the project default of about 3 requests/s |
 | `api.openalex.org` | 0.34 |  | a daily usage allowance (resets at midnight UTC) | 10 | https://docs.openalex.org/ ; no limit per second found; the project default of about 3 requests/s |
 | `api.semanticscholar.org` | 1.1 |  |  | 10 | https://api.semanticscholar.org/api-docs/ (1 request/s with a key) |
 | `api.unpaywall.org` | 0.34 |  | 100,000 requests a day | 10 | https://unpaywall.org/products/api ; no limit per second found; the project default of about 3 requests/s |
@@ -52,6 +52,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | OpenAlex | anywhere only | `agile OR scrum` |
 | PubMed | title and abstract | `agile[tiab] OR scrum[tiab]` |
 | Europe PMC | title and abstract | `(TITLE:agile OR ABSTRACT:agile) OR (TITLE:scrum OR ABSTRACT:scrum)` |
+| ERIC | title and abstract | `(title:agile OR description:agile) OR (title:scrum OR description:scrum)` |
 | CORE | anywhere only | `agile OR scrum` |
 | DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
 | Semantic Scholar | anywhere only | `not supported (no OR operator)` |
@@ -76,7 +77,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | HAL | Search | `api.archives-ouvertes.fr` | <https://api.archives-ouvertes.fr/docs> |
 | INSPIRE-HEP | Search | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
 | zbMATH Open | Search | `api.zbmath.org` | <https://zbmath.org/> |
-| ERIC | Search | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |
+| ERIC | Search and count | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |
 | BDTD (IBICT) | Brazilian theses and dissertations, PDFs from university repositories | `bdtd.ibict.br` | <https://bdtd.ibict.br/> |
 
 ## Attribution

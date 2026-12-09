@@ -1,14 +1,25 @@
+import html
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from zotero_cli.core.interfaces import MetadataProvider
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.infra.base_api_client import BaseAPIClient
+from zotero_cli.core.query_spec import (
+    FIELDS_ANYWHERE,
+    FIELDS_TITLE_ABSTRACT,
+    QuerySpec,
+    combine,
+    quote,
+)
+from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
 
 
-class ERICAPIClient(BaseAPIClient, MetadataProvider):
+class ERICAPIClient(PagedSearchClient, MetadataProvider):
+    provider_name = "ERIC"
+    query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+
     def __init__(self) -> None:
         # ERIC base URL (IES)
         base_url = "https://api.ies.ed.gov/eric"
@@ -38,12 +49,34 @@ class ERICAPIClient(BaseAPIClient, MetadataProvider):
 
         return self._lookup(identifier, fetch)
 
+    def build_query(self, spec: QuerySpec) -> str:
+        """ERIC's dialect: `title:` and `description:` (its abstract) limit a term (Issue #744)."""
+
+        def term_expression(term: str) -> str:
+            word = quote(term)
+            if spec.fields == FIELDS_TITLE_ABSTRACT:
+                return f"title:{word} OR description:{word}"
+            return word
+
+        return combine(spec, term_expression)
+
+    def _page_request(
+        self, query: str, offset: int, limit: int, count_only: bool = False
+    ) -> Tuple[str, Dict[str, Any]]:
+        return "", {"search": query, "format": "json", "rows": limit, "start": offset}
+
+    def _total(self, data: Dict[str, Any]) -> int:
+        return int((data.get("response") or {}).get("numFound") or 0)
+
+    def _records(self, data: Dict[str, Any]) -> List[Any]:
+        return list((data.get("response") or {}).get("docs") or [])
+
     def _map_to_research_paper(self, item: Dict[str, Any]) -> ResearchPaper:
-        # Title
-        title = item.get("title") or ""
+        # Title (ERIC sends HTML entities: Agile Mind&apos;s)
+        title = html.unescape(item.get("title") or "")
 
         # Abstract
-        abstract = item.get("description") or ""
+        abstract = html.unescape(item.get("description") or "")
 
         # Authors
         authors = item.get("author") or []
@@ -54,7 +87,8 @@ class ERICAPIClient(BaseAPIClient, MetadataProvider):
         source = item.get("source") or ""
 
         # Year
-        year = str(item.get("pubyear")) if item.get("pubyear") else None
+        year_value = item.get("publicationdateyear") or item.get("pubyear")
+        year = str(year_value) if year_value else None
 
         # DOI
         doi = item.get("doi")
