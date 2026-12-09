@@ -20,6 +20,7 @@ When a provider answers `429 Too Many Requests`, the metadata clients wait what 
 
 Each client paces its requests to the host and uses the timeout below. The table is the one the code reads (`src/zotero_cli/core/utils/rate_policies.py`); a test keeps the two equal. Where the source says "project default", no per-second limit was found and the client keeps to about 3 requests a second. The pacing is per process, not per machine.
 
+<!-- rate-policies:begin -->
 | Host | Seconds between requests | With an API key | Allowance | Timeout (s) | Source |
 | :--- | ---: | ---: | :--- | ---: | :--- |
 | `api.archives-ouvertes.fr` | 0.34 |  |  | 10 | https://api.archives-ouvertes.fr/docs ; no limit per second found; the project default of about 3 requests/s |
@@ -36,7 +37,9 @@ Each client paces its requests to the host and uses the timeout below. The table
 | `eutils.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 | `export.arxiv.org` | 3 |  |  | 10 | https://info.arxiv.org/help/api/tou.html (one request every 3 seconds) |
 | `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/api/ ; no limit per second found; the project default of about 3 requests/s |
+| `www.ebi.ac.uk` | 0.34 |  |  | 10 | https://europepmc.org/RestfulWebService ; no hard limit published; no limit per second found; the project default of about 3 requests/s |
 | `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
+<!-- rate-policies:end -->
 
 ### Query dialects
 
@@ -48,6 +51,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | arXiv | title and abstract | `(ti:agile OR abs:agile) OR (ti:scrum OR abs:scrum)` |
 | OpenAlex | anywhere only | `agile OR scrum` |
 | PubMed | title and abstract | `agile[tiab] OR scrum[tiab]` |
+| Europe PMC | title and abstract | `(TITLE:agile OR ABSTRACT:agile) OR (TITLE:scrum OR ABSTRACT:scrum)` |
 | CORE | anywhere only | `agile OR scrum` |
 | DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
 | Semantic Scholar | anywhere only | `not supported (no OR operator)` |
@@ -65,6 +69,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | Unpaywall | Open-access PDF locations | `api.unpaywall.org` | <https://unpaywall.org/products/api> |
 | arXiv | Metadata, PDFs | `export.arxiv.org`, `arxiv.org` | <https://info.arxiv.org/help/api/tou.html> |
 | PubMed / NCBI E-utilities | Metadata, PMID/PMC conversion, search and count (ESearch) | `eutils.ncbi.nlm.nih.gov`, `www.ncbi.nlm.nih.gov` | <https://www.ncbi.nlm.nih.gov/books/NBK25497/> |
+| Europe PMC | Search and count (also preprints: bioRxiv, medRxiv, SSRN) | `www.ebi.ac.uk/europepmc` | <https://europepmc.org/RestfulWebService> |
 | CORE | Search | `api.core.ac.uk` | <https://core.ac.uk/terms> |
 | DOAJ | Search | `doaj.org/api` | <https://doaj.org/api/> |
 | DBLP | Search | `dblp.org` | <https://dblp.org/faq/> |

@@ -74,6 +74,11 @@ _POLICIES = [
         quota="100,000 requests a day",
         source="https://unpaywall.org/products/api ; " + _PROJECT_DEFAULT,
     ),
+    RatePolicy(
+        "www.ebi.ac.uk",
+        source="https://europepmc.org/RestfulWebService ; no hard limit published; "
+        + _PROJECT_DEFAULT,
+    ),
     RatePolicy("api.crossref.org", source="https://api.crossref.org/ ; " + _PROJECT_DEFAULT),
     RatePolicy("doaj.org", source="https://doaj.org/api/ ; " + _PROJECT_DEFAULT),
     RatePolicy("dblp.org", source="https://dblp.org/faq/ ; " + _PROJECT_DEFAULT),

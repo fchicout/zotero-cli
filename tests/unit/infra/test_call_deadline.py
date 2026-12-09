@@ -159,3 +159,32 @@ def test_the_unchanged_path_returns_the_response(clock):
 
     assert client._get("x").status_code == 200
     assert len(_timeouts(client)) == 2
+
+
+def test_a_busy_server_is_tried_again(clock):
+    client = _client(clock, _response(503), _response(200), cost=1.0)
+
+    assert client._get("x").status_code == 200
+    assert len(_timeouts(client)) == 2
+    assert clock.now == 1000.0 + 1.0 + 2.0 + 1.0  # a request, the 2 s wait, a request
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_server_that_stays_busy_fails_with_its_status_and_the_attempts(clock, status):
+    client = _client(clock, *[_response(status)] * 3, cost=1.0)
+
+    with pytest.raises(requests.exceptions.HTTPError) as raised:
+        client._get("x")
+
+    assert raised.value.response.status_code == status
+    message = str(client._failure(raised.value, "counting results for 'q'"))
+    assert f"HTTP {status}" in message and "after 3 attempts" in message
+
+
+def test_other_server_errors_are_not_retried(clock):
+    client = _client(clock, _response(500), cost=1.0)
+
+    with pytest.raises(requests.exceptions.HTTPError):
+        client._get("x")
+
+    assert len(_timeouts(client)) == 1
