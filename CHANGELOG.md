@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.3.2] - 2026-12-09
+
+A patch release. A failed `count()` or `search()` on CORE, DOAJ, Semantic Scholar, OpenAlex and BDTD now raises instead of returning 0 or an empty result, so code that relied on the 0 will see an error (exit 5). A refused Semantic Scholar key now says it may have lapsed after 60 days unused.
+
 ### 🐛 Fixed
 - **A refused Semantic Scholar key says it may have lapsed (#772):** Semantic Scholar removes an API key that has not been used for 60 days, and a user whose key lapsed only saw HTTP 403 and "check the key". The `init` prompt, `config.toml.example`, the docs, the error from a search or count, the one-line warning from a lookup and `system check` now say so and where to request a new key.
 - **A failed `count()` or `search()` no longer looks like "no results" (#750):** on CORE, DOAJ, Semantic Scholar, OpenAlex (search) and BDTD (search), a refused or failed request logged an error and returned `0` or an empty search, so a statistic built on it was silently wrong. These calls now raise `Unavailable` (exit 5), or `RateLimited` for HTTP 429, with a message that names the provider and says what to do. This is a behaviour change for code that relied on the `0`.
