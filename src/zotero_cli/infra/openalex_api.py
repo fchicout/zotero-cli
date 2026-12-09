@@ -1,10 +1,11 @@
 import logging
-from typing import Any, Dict, Iterator, List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Iterator, List, Mapping, Optional
 
 import requests
 
 from zotero_cli.core.interfaces import MetadataProvider, SearchableMetadataProvider
-from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.models import ProviderUsage, ResearchPaper
 from zotero_cli.core.utils.normalization import strip_doi_prefix
 from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
 
@@ -55,6 +56,42 @@ class OpenAlexAPIClient(BaseAPIClient, MetadataProvider, SearchableMetadataProvi
         except Exception:
             logger.exception(f"OpenAlexAPIClient: Error fetching metadata for {identifier}")
             return None
+
+    def _note_usage(self, response: requests.Response) -> None:
+        """OpenAlex sends its daily budget (in USD) with every answer: the limit, what is left
+        and the seconds until it resets (Issue #755)."""
+        headers: Mapping[str, str] = response.headers or {}
+        try:
+            limit = float(headers["x-ratelimit-limit-usd"])
+            remaining = float(headers["x-ratelimit-remaining-usd"])
+        except (KeyError, ValueError):
+            return
+        try:
+            resets_at: Optional[datetime] = datetime.now(timezone.utc) + timedelta(
+                seconds=float(headers["x-ratelimit-reset"])
+            )
+        except (KeyError, ValueError):
+            resets_at = None
+        self.last_usage = ProviderUsage(limit, remaining, "USD", resets_at)
+
+    def _quota_spent(
+        self, response: Optional[requests.Response], retry_after: Optional[float]
+    ) -> bool:
+        """A 429 whose answer says `daily_budget` is the day's allowance spent."""
+        if response is not None:
+            try:
+                if response.json().get("reason") == "daily_budget":
+                    return True
+            except ValueError:
+                pass
+        return super()._quota_spent(response, retry_after)
+
+    def _quota_resets_at(self, retry_after: Optional[float]) -> Optional[datetime]:
+        """The budget resets at midnight UTC when the answer gives no wait."""
+        if retry_after is not None:
+            return super()._quota_resets_at(retry_after)
+        tomorrow = datetime.now(timezone.utc).date() + timedelta(days=1)
+        return datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=timezone.utc)
 
     def search(
         self,

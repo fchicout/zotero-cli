@@ -1,6 +1,7 @@
 import logging
 import time
 from abc import ABC
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Optional
 
 import requests
@@ -12,8 +13,8 @@ from tenacity import (
     wait_exponential,
 )
 
-from zotero_cli.core.exceptions import RateLimited, Unavailable
-from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.exceptions import QuotaExhausted, RateLimited, Unavailable
+from zotero_cli.core.models import ProviderUsage, ResearchPaper
 from zotero_cli.core.utils.host_throttle import HOST_THROTTLE, host_of
 from zotero_cli.core.utils.rate_policies import policy_for
 from zotero_cli.core.utils.retry_after import parse_retry_after
@@ -98,11 +99,10 @@ class BaseAPIClient(ABC):
         caller can tell "the service failed" from "no results" (Issue #750). `doing` finishes
         the sentence "<provider> could not be asked for ..." with what was attempted."""
         name = self._provider_label()
-        status = getattr(getattr(error, "response", None), "status_code", None)
+        response = getattr(error, "response", None)
+        status = getattr(response, "status_code", None)
         if status == 429:
-            return RateLimited(
-                f"{name} is rate limiting requests (HTTP 429) while {doing}. Try again later."
-            )
+            return self._rate_limit_error(name, response, doing)
         if status in (401, 403):
             advice = (
                 "Check the API key for this provider, or remove it."
@@ -119,6 +119,44 @@ class BaseAPIClient(ABC):
         if isinstance(error, requests.exceptions.ConnectionError):
             return Unavailable(f"{name} could not be reached while {doing}.")
         return Unavailable(f"{name} sent an answer that could not be read while {doing}.")
+
+    def _rate_limit_error(
+        self, name: str, response: Optional[requests.Response], doing: str
+    ) -> RateLimited:
+        """A refusal for the rate limit: RateLimited with the wait the provider asked for, or
+        QuotaExhausted with when the allowance comes back (Issue #755)."""
+        retry_after = retry_after_seconds(response) if response is not None else None
+        if not self._quota_spent(response, retry_after):
+            return RateLimited(
+                f"{name} is rate limiting requests (HTTP 429) while {doing}. Try again later.",
+                retry_after=retry_after,
+            )
+        resets_at = self._quota_resets_at(retry_after)
+        when = f" It comes back at {resets_at:%Y-%m-%d %H:%M} UTC." if resets_at else ""
+        return QuotaExhausted(
+            f"{name} has used up its allowance (HTTP 429) while {doing}.{when}",
+            resets_at=resets_at,
+            retry_after=retry_after,
+        )
+
+    def _quota_spent(
+        self, response: Optional[requests.Response], retry_after: Optional[float]
+    ) -> bool:
+        """Whether a 429 means an allowance is spent, not a burst: a wait longer than a command
+        would wait out. Providers that say so in the answer override this."""
+        return retry_after is not None and retry_after > MAX_RATE_LIMIT_WAIT
+
+    def _quota_resets_at(self, retry_after: Optional[float]) -> Optional[datetime]:
+        """When a spent allowance comes back: the wait asked for, from now, if one was given."""
+        if retry_after is None:
+            return None
+        return datetime.now(timezone.utc) + timedelta(seconds=retry_after)
+
+    # What the provider's last answer said about its allowance (None until one did).
+    last_usage: Optional[ProviderUsage] = None
+
+    def _note_usage(self, response: requests.Response) -> None:
+        """Reads the allowance headers of an answer into `last_usage`; none by default."""
 
     def _apply_rate_limit(self) -> None:
         """Waits for this host's turn (process-wide, Issue #715)."""
@@ -182,6 +220,7 @@ class BaseAPIClient(ABC):
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
             self._apply_rate_limit()
             response = self.session.get(url, params=params, timeout=self.policy.timeout)
+            self._note_usage(response)
             if response.status_code != 429:
                 break
             requested = retry_after_seconds(response)
