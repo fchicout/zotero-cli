@@ -1,5 +1,8 @@
 # What each exit status means; the help epilog, `schema` and docs/EXIT_CODES.md all
 # follow this (a test keeps the document in step).
+from datetime import datetime
+from typing import Optional
+
 EXIT_CODES = {
     0: "success",
     1: "error",
@@ -48,12 +51,27 @@ class Unavailable(ZoteroCliError):
 
 
 class RateLimited(Unavailable):
-    """A provider refused the request because of its rate limit (HTTP 429; exit 5)."""
+    """A provider refused the request because of its rate limit (HTTP 429; exit 5).
+    `retry_after` is the seconds it asked to wait (its `Retry-After`), when it said."""
+
+    def __init__(self, message: str, retry_after: Optional[float] = None):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class QuotaExhausted(RateLimited):
     """A provider's allowance for the day or month is spent: waiting a few seconds won't
-    help (exit 5)."""
+    help (exit 5). `resets_at` (timezone-aware, UTC) is when it comes back, when the provider
+    says or its reset time is known; a job can schedule its next try for then (Issue #755)."""
+
+    def __init__(
+        self,
+        message: str,
+        resets_at: Optional[datetime] = None,
+        retry_after: Optional[float] = None,
+    ):
+        super().__init__(message, retry_after=retry_after)
+        self.resets_at = resets_at
 
 
 class Conflict(ZoteroCliError):

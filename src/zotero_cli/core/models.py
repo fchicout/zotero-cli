@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -29,6 +30,21 @@ class WriteOutcome:
     @property
     def applied(self) -> bool:
         return self.status is WriteStatus.APPLIED
+
+
+@dataclass(frozen=True)
+class ProviderUsage:
+    """How much of a provider's allowance is left, as its last answer said (Issue #755), so a
+    long job can stop before the refusal. `unit` names what is counted ("USD" for OpenAlex)."""
+
+    limit: float
+    remaining: float
+    unit: str
+    resets_at: Optional[datetime] = None
+
+    @property
+    def spent(self) -> float:
+        return self.limit - self.remaining
 
 
 @dataclass
