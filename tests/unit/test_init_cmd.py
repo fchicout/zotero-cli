@@ -353,3 +353,30 @@ def test_running_init_again_keeps_the_user_id(tmp_path):
     )
 
     assert saved["user_id"] == "999"
+
+
+def test_the_wizard_warns_that_semantic_scholar_removes_an_unused_key(tmp_path):
+    config_file = tmp_path / "config.toml"
+    asked = []
+
+    def ask(prompt, **kwargs):
+        asked.append(prompt)
+        if "Zotero API Key" in prompt:
+            return "test_api_key"
+        return {"Library Type": "user"}.get(prompt, "9" if "Library ID" in prompt else "")
+
+    with (
+        patch("rich.prompt.Prompt.ask", side_effect=ask),
+        patch("rich.prompt.Confirm.ask", return_value=True),
+        patch(
+            "zotero_cli.infra.zotero_api.ZoteroAPIClient.resolve_key_identity",
+            side_effect=Exception("no network in unit tests"),
+        ),
+        patch("zotero_cli.infra.factory.GatewayFactory.get_zotero_gateway") as get_gateway,
+    ):
+        get_gateway.return_value.verify_credentials.return_value = True
+        with patch.object(sys, "argv", ["zotero-cli", "--config", str(config_file), "init"]):
+            main()
+
+    [prompt] = [p for p in asked if "Semantic Scholar" in p]
+    assert "60 days" in prompt

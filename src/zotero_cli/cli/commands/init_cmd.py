@@ -16,6 +16,9 @@ from zotero_cli.core.utils.terminal_safety import SafeConsole as Console
 from zotero_cli.core.utils.terminal_safety import safe_markup
 from zotero_cli.infra.factory import GatewayFactory
 
+# Semantic Scholar removes a key left unused for 60 days (Issue #772).
+_SS_KEY_PROMPT = "Semantic Scholar API Key (removed by Semantic Scholar after 60 days without use)"
+
 
 @CommandRegistry.register
 class InitCommand(BaseCommand):
@@ -122,7 +125,7 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
 
         console.print("\n[bold]Advanced Services (Optional)[/]")
         ss_key = Prompt.ask(
-            "Semantic Scholar API Key", default=str(current.get("semantic_scholar_api_key") or "")
+            _SS_KEY_PROMPT, default=str(current.get("semantic_scholar_api_key") or "")
         )
         up_email = Prompt.ask("Unpaywall Email", default=str(current.get("unpaywall_email") or ""))
         database_path = Prompt.ask(

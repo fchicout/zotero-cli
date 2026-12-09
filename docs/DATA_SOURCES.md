@@ -8,6 +8,8 @@ Your use of each service is subject to that provider's terms. Read them before b
 
 Every request carries an honest User-Agent: `zotero-cli/<version> (+https://github.com/fchicout/zotero-cli)`. If you set `unpaywall_email` in your config, it's added as `mailto:<your address>`, which Crossref and OpenAlex use to place requests in their "polite pool". zotero-cli never sends a browser User-Agent, and never retries a refused request under a different identity. A `403` with an API key fails with a message saying the key was rejected.
 
+A Semantic Scholar key is removed by Semantic Scholar when it has not been used for 60 days; a refused key (HTTP 403) is reported with that hint and the page where a new one is requested.
+
 API keys you configure (Zotero, Semantic Scholar, CORE, NCBI, OpenAlex, ...) are sent only to the provider they belong to, and are stripped when a redirect leaves that provider's origin.
 
 ## Rate limits
@@ -17,6 +19,8 @@ When a provider answers `429 Too Many Requests`, the metadata clients wait what 
 **OpenAlex:** its [pricing page](https://help.openalex.org/access/pricing) says a free account gets an API key with a daily usage allowance (it resets at midnight UTC), and no longer mentions the `mailto` polite pool. It doesn't say whether unkeyed requests still work, so heavy enrichment or snowballing may hit the limit without a key. Set `openalex_api_key` in `config.toml` or the `OPENALEX_API_KEY` environment variable; it's sent as `api_key=` on every OpenAlex request and masked in logs.
 
 ### Request rates
+
+**Pacing is per process, not per machine.** Two processes of one program (two shell commands run at once, a server and a worker, two replicas) each keep their own clock, so together they can break a provider's rule (arXiv: one request every three seconds across everything under your control). To keep the rule across processes on one machine, set `ZOTERO_CLI_SHARED_THROTTLE=1`: the next free time of each host is then kept in small files under the per-user state directory (`throttle/`), under a file lock. A program that uses zotero-cli as a library can supply its own backend (a database row, Redis) with `HOST_THROTTLE.use_backend(...)`; it needs one method, `reserve(host, interval) -> seconds to wait`.
 
 Each client paces its requests to the host and uses the timeout below. The table is the one the code reads (`src/zotero_cli/core/utils/rate_policies.py`); a test keeps the two equal. Where the source says "project default", no per-second limit was found and the client keeps to about 3 requests a second. The pacing is per process, not per machine.
 

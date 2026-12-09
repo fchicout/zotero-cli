@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, mock_open, patch
 import pytest
 
 from zotero_cli.cli.commands.import_cmd import ImportCommand
-from zotero_cli.core.exceptions import ZoteroCliError
+from zotero_cli.core.exceptions import UsageError, ZoteroCliError
 
 
 @pytest.fixture
@@ -280,3 +280,89 @@ def test_import_bdtd_rejects_both_identifier_and_query(mock_import_service, caps
     out = str(raised.value)
     assert "exactly one" in out.lower()
     mock_import_service.import_papers.assert_not_called()
+
+
+class _FakeSemanticScholar:
+    """Stands in for the Semantic Scholar client: records the search and yields papers."""
+
+    def __init__(self, papers=(), failure=None):
+        self.papers, self.failure, self.searches = list(papers), failure, []
+
+    def search(self, query, max_results=100, **kwargs):
+        self.searches.append((query, max_results))
+        if self.failure:
+            raise self.failure
+        yield from self.papers
+
+
+def _s2_args(**overrides):
+    values = dict(
+        verb="import",
+        import_type="semanticscholar",
+        query="agile scrum",
+        limit=5,
+        collection="COL123",
+        details=False,
+        user=False,
+    )
+    values.update(overrides)
+    return argparse.Namespace(**values)
+
+
+def test_import_semanticscholar_imports_the_search_results(mock_import_service, capsys):
+    from zotero_cli.core.models import ResearchPaper
+
+    fake = _FakeSemanticScholar(
+        [ResearchPaper(title="A", abstract=""), ResearchPaper(title="B", abstract="")]
+    )
+    mock_import_service.import_papers.side_effect = lambda papers, collection, details: len(
+        list(papers)
+    )
+
+    with patch(
+        "zotero_cli.infra.factory.GatewayFactory.get_semantic_scholar_client", return_value=fake
+    ):
+        ImportCommand().execute(_s2_args())
+
+    assert fake.searches == [("agile scrum", 5)]
+    assert mock_import_service.import_papers.call_args.args[1:] == ("COL123", False)
+    assert "Imported 2 items." in capsys.readouterr().out
+
+
+def test_import_semanticscholar_a_refused_key_imports_nothing_and_says_so(mock_import_service):
+    from zotero_cli.core.exceptions import Unavailable
+
+    failure = Unavailable("Semantic Scholar refused the request (HTTP 403) while searching.")
+    fake = _FakeSemanticScholar(failure=failure)
+    mock_import_service.import_papers.side_effect = lambda papers, collection, details: len(
+        list(papers)
+    )
+
+    command, args = ImportCommand(), _s2_args()
+
+    with patch(
+        "zotero_cli.infra.factory.GatewayFactory.get_semantic_scholar_client", return_value=fake
+    ):
+        with pytest.raises(Unavailable, match="refused the request") as raised:
+            command.execute(args)
+
+    assert raised.value.exit_code == 5
+
+
+def test_import_semanticscholar_limit_must_be_positive(mock_import_service):
+    command, args = ImportCommand(), _s2_args(limit=0)
+
+    with pytest.raises(UsageError, match="at least 1"):
+        command.execute(args)
+
+
+def test_import_semanticscholar_requires_a_query_and_a_collection():
+    from zotero_cli.cli.main import build_parser
+
+    parser = build_parser()
+
+    with pytest.raises(SystemExit) as raised:
+        parser.parse_args(["import", "semanticscholar", "--collection", "C"])
+    assert raised.value.code == 2
+    args = parser.parse_args(["import", "semanticscholar", "--query", "q", "--collection", "C"])
+    assert (args.query, args.limit) == ("q", 20)
