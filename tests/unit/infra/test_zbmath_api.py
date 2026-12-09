@@ -108,7 +108,8 @@ def test_a_lookup_is_a_one_record_search(client, monkeypatch, identifier, query)
 
     paper = client.get_paper_metadata(identifier)
 
-    assert paper is not None and paper.title == "Empirical findings in agile methods"
+    assert paper is not None
+    assert paper.title == "Empirical findings in agile methods"
     assert seen[0]["search_string"] == query
     assert seen[0]["results_per_page"] == 1
 
