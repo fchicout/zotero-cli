@@ -66,6 +66,24 @@ zotero-cli import manual --title "Paper Title" --arxiv-id "2401.xxx" --abstract 
 
 ---
 
+### `semanticscholar`
+Bulk-import the results of a Semantic Scholar search into a collection. Uses the `semantic_scholar_api_key` from the configuration (or `SEMANTIC_SCHOLAR_API_KEY`) when one is set.
+
+**Usage:**
+```bash
+zotero-cli import semanticscholar --query "agile scrum" --collection "Agile" --limit 20
+```
+
+**Parameters:**
+*   `--query`: (Required) Free-text search query. Semantic Scholar's plain search has no OR operator.
+*   `--limit`: Max results to import. Default: `20`.
+*   `--collection`: (Required) Target collection name or key.
+*   `--details`: Show detailed import logs.
+
+A refused API key (HTTP 403) or a rate limit (HTTP 429) stops the import with a message that says what to do (exit 5); nothing is imported. Search results carry no PDF: run `item pdf fetch` afterward.
+
+---
+
 ### `bdtd`
 Import thesis/dissertation metadata from Brazilian BDTD into a Zotero collection. Accepts a single BDTD record ID, institutional repository handle URL, or DOI, or a free-text `--query` to bulk-import multiple matching theses/dissertations.
 

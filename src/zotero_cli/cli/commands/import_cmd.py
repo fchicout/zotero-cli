@@ -145,6 +145,35 @@ Notes
     add_details_flag(bdtd_p, VERBOSE_HELP)
 
 
+def _add_semanticscholar_verb(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    s2_p = sub.add_parser(
+        "semanticscholar",
+        help="Bulk-import the results of a Semantic Scholar search",
+        description="Searches Semantic Scholar for a free-text --query and imports up to --limit of the matching papers into a Zotero collection. Uses the semantic_scholar_api_key from the configuration (or SEMANTIC_SCHOLAR_API_KEY) when one is set.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples
+--------
+Scenario: Harvesting the papers on a topic
+Problem: I want the first 20 Semantic Scholar results for "agile scrum" in my "Agile" collection.
+Action:  zotero-cli import semanticscholar --query "agile scrum" --collection "Agile" --limit 20
+Result:  Up to 20 matching papers are imported. Use `item pdf fetch` afterward to attach PDFs.
+
+Notes
+-----
+• Semantic Scholar's plain search has no OR operator: the query is free text.
+• Common Failure Modes: a refused API key (HTTP 403) or a rate limit (HTTP 429) stops the import with a message that says what to do (exit 5); nothing is imported. Check or remove semantic_scholar_api_key.
+• Search results carry no PDF; run `item pdf fetch` afterward.
+
+Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/import_semanticscholar.md
+""",
+    )
+    s2_p.add_argument("--query", required=True, help="Free-text search query")
+    s2_p.add_argument("--limit", type=int, default=20, help="Max results to import")
+    s2_p.add_argument("--collection", required=True, help=COLLECTION_HELP)
+    add_details_flag(s2_p, VERBOSE_HELP)
+
+
 def _add_man_verb(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
 
     # Manual
@@ -194,6 +223,7 @@ class ImportCommand(BaseCommand):
         _add_arxiv_verb(sub)
         _add_doi_verb(sub)
         _add_bdtd_verb(sub)
+        _add_semanticscholar_verb(sub)
         _add_man_verb(sub)
 
     def execute(self, args: argparse.Namespace) -> None:
@@ -210,6 +240,8 @@ class ImportCommand(BaseCommand):
             self._handle_doi(import_service, args)
         elif args.import_type == "bdtd":
             self._handle_bdtd(import_service, args)
+        elif args.import_type == "semanticscholar":
+            self._handle_semanticscholar(import_service, args)
         elif args.import_type == "manual":
             self._handle_manual(import_service, args)
 
@@ -257,6 +289,16 @@ class ImportCommand(BaseCommand):
         aggregator = GatewayFactory.get_metadata_aggregator()
         strategy = DoiImportStrategy(aggregator)
         papers = strategy.fetch_papers(args.doi)
+        count = service.import_papers(papers, args.collection, args.details)
+        print(f"Imported {count} items.")
+
+    def _handle_semanticscholar(self, service: ImportService, args: argparse.Namespace) -> None:
+        from zotero_cli.core.strategies import SearchableProviderImportStrategy
+
+        if args.limit < 1:
+            raise UsageError("--limit must be at least 1.")
+        strategy = SearchableProviderImportStrategy(GatewayFactory.get_semantic_scholar_client())
+        papers = strategy.fetch_papers(args.query, limit=args.limit)
         count = service.import_papers(papers, args.collection, args.details)
         print(f"Imported {count} items.")
 

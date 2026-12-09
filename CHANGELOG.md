@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 ## [Unreleased]
 
 ### ✨ Added
+- **`import semanticscholar --query` (#770):** bulk-imports the results of a Semantic Scholar search into a collection (`--limit`, default 20), using the configured `semantic_scholar_api_key`. A refused key (HTTP 403) or a rate limit stops the command with a message that says what to do (exit 5) and imports nothing.
 - **`RateLimited` and `QuotaExhausted` say when to try again (#755):** `RateLimited.retry_after` is the seconds the provider asked to wait; `QuotaExhausted.resets_at` is when a spent allowance comes back (a long `Retry-After`, or OpenAlex's `daily_budget` answer, which resets at midnight UTC). A job can schedule its next try instead of guessing. `OpenAlexAPIClient.last_usage` (a `ProviderUsage`: limit, remaining, resets_at, in USD) is read from the budget headers of every answer. The command line still waits up to 30 seconds and then fails with the same message.
 - **One table of per-host rate policies (#754):** the interval between requests (and the one that applies with an API key), the allowance that runs out, the timeout and the source of each number are in `core/utils/rate_policies.py` and listed in `docs/DATA_SOURCES.md`. The clients and the arXiv gateway read it, and a test fails when a client talks to a host with no entry. Behaviour is unchanged: the values are the ones the clients already used.
 
