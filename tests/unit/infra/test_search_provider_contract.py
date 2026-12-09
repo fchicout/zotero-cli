@@ -14,8 +14,10 @@ from zotero_cli.core.interfaces import (
     CountedSearchProvider,
     SearchableMetadataProvider,
 )
+from zotero_cli.infra.bdtd_api import BDTDAPIClient
 from zotero_cli.infra.eric_api import ERICAPIClient
 from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
+from zotero_cli.infra.vufind_repositories import LaReferenciaAPIClient, OasisBRAPIClient
 from zotero_cli.infra.zbmath_api import ZBMathAPIClient
 
 
@@ -46,9 +48,24 @@ def _zbmath(total: int, ids: List[int]) -> Dict[str, Any]:
     }
 
 
+def _vufind(total: int, ids: List[int]) -> Dict[str, Any]:
+    return {
+        "resultCount": total,
+        "status": "OK",
+        "records": [{"id": f"R{i}", "title": f"paper {i}"} for i in ids],
+    }
+
+
+def _vufind_offset(params: Dict[str, Any]) -> int:
+    return (int(params["page"]) - 1) * int(params["limit"])
+
+
 # name -> (client class, answer builder, the request parameter that carries the page size, and
 # how to read the offset of the first record asked for from the request's parameters)
 PROVIDERS: Dict[str, Any] = {
+    "BDTD": (BDTDAPIClient, _vufind, "limit", _vufind_offset),
+    "OASIS.BR": (OasisBRAPIClient, _vufind, "limit", _vufind_offset),
+    "La Referencia": (LaReferenciaAPIClient, _vufind, "limit", _vufind_offset),
     "ERIC": (ERICAPIClient, _eric, "rows", lambda p: int(p["start"])),
     "zbMATH Open": (
         ZBMathAPIClient,

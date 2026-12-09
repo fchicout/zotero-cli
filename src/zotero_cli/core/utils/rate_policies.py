@@ -100,6 +100,11 @@ _POLICIES = [
         source="https://eric.ed.gov/?api ; no limit found; " + _PROJECT_DEFAULT,
     ),
     RatePolicy("bdtd.ibict.br", source="https://bdtd.ibict.br/ ; " + _PROJECT_DEFAULT),
+    RatePolicy("oasisbr.ibict.br", source="https://oasisbr.ibict.br/ ; " + _PROJECT_DEFAULT),
+    RatePolicy(
+        "buscador.lareferencia.info",
+        source="https://www.lareferencia.info/ ; " + _PROJECT_DEFAULT,
+    ),
 ]
 
 POLICIES: Dict[str, RatePolicy] = {policy.host: policy for policy in _POLICIES}
