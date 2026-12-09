@@ -268,6 +268,13 @@ class BaseAPIClient(ABC):
         url = f"{self.base_url}/{endpoint.lstrip('/')}" if endpoint else self.base_url
         return self._get_url(url, params, deadline=deadline)
 
+    def _effective_deadline(self, call_deadline: Optional[float]) -> Optional[float]:
+        """The call's deadline, else the client's, else the class default (Issue #757)."""
+        for candidate in (call_deadline, self.deadline, self.default_deadline):
+            if candidate is not None:
+                return candidate
+        return None
+
     def _get_url(
         self, url: str, params: Optional[Dict[str, Any]] = None, deadline: Optional[float] = None
     ) -> requests.Response:
@@ -278,11 +285,7 @@ class BaseAPIClient(ABC):
         `deadline` (seconds; the call's, else the client's, else `default_deadline`) the whole
         call, waits included, gives up with `Unavailable` rather than pass it, and no single
         request may take longer than what is left of it (Issue #757)."""
-        budget = _Budget(
-            deadline
-            if deadline is not None
-            else (self.deadline if self.deadline is not None else self.default_deadline)
-        )
+        budget = _Budget(self._effective_deadline(deadline))
         for attempt in range(1, MAX_CONNECTION_ATTEMPTS + 1):
             try:
                 return self._request_with_rate_limit_retries(url, params, budget)
