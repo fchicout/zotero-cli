@@ -74,3 +74,39 @@ def test_a_missing_paper_is_still_silent(monkeypatch, caplog):
     assert _refusing_client(monkeypatch, 404).get_paper_metadata("10.1000/x") is None
 
     assert _shown(caplog) == []
+
+
+def _rate_limited(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(semantic_scholar_api, "_rate_limit_reported", False)
+    return _refusing_client(monkeypatch, 429)
+
+
+def test_a_429_on_a_batch_of_lookups_is_one_warning_and_no_traceback(monkeypatch, caplog):
+    client = _rate_limited(monkeypatch, caplog)
+
+    for number in range(3):
+        assert client.get_paper_metadata(f"10.1000/{number}") is None
+
+    [warning] = _shown(caplog)
+    assert warning.levelno == logging.WARNING
+    assert warning.exc_info is None
+    assert "rate limiting requests (429)" in warning.getMessage()
+
+
+def test_the_429_traceback_is_kept_for_verbose_runs(monkeypatch, caplog):
+    client = _rate_limited(monkeypatch, caplog)
+
+    client.get_paper_metadata("10.1000/x")
+
+    assert any(r.levelno == logging.DEBUG and r.exc_info for r in caplog.records)
+
+
+def test_a_429_and_a_refused_key_are_reported_separately(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(semantic_scholar_api, "_rate_limit_reported", False)
+
+    _refusing_client(monkeypatch, 429).get_paper_metadata("10.1000/a")
+    _refusing_client(monkeypatch, 403).get_paper_metadata("10.1000/b")
+
+    assert len(_shown(caplog)) == 2

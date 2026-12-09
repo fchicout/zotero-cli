@@ -21,16 +21,28 @@ _SEARCH_FIELDS = (
     "title,abstract,authors,year,venue,externalIds,url,references.externalIds,openAccessPdf"
 )
 
-# A refused key is refused on every request: said once per run (Issue #732).
+# A refused key is refused on every request: said once per run (Issue #732). So is a rate limit,
+# which a batch of lookups meets again and again (Issue #780).
 _refusal_reported = False
+_rate_limit_reported = False
 
 
 def _report_failure(error: Exception, doing: str, has_key: bool) -> None:
-    """Logs a failed request: a 401/403 as one warning without a traceback (that is
+    """Logs a failed request: a 401/403 or a 429 as one warning without a traceback (that is
     logged at debug level, so `-v` shows it), anything else with its traceback."""
-    global _refusal_reported
+    global _refusal_reported, _rate_limit_reported
     response = getattr(error, "response", None)
     status = getattr(response, "status_code", None)
+    if status == 429:
+        logger.debug(f"SemanticScholarAPIClient: rate limited while {doing}", exc_info=error)
+        if not _rate_limit_reported:
+            _rate_limit_reported = True
+            logger.warning(
+                "Semantic Scholar is rate limiting requests (429); continuing without its "
+                "results for the lookups it refuses. It allows about one request a second: "
+                "try again in a moment."
+            )
+        return
     if status not in (401, 403):
         logger.error(f"SemanticScholarAPIClient: Error {doing}", exc_info=error)
         return

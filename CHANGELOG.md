@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.4.1] - 2026-12-09
+
+A patch release: a Semantic Scholar rate limit (HTTP 429) on a lookup is one warning line instead of a traceback.
+
+### 🐛 Fixed
+- **A Semantic Scholar 429 on a lookup is one warning, not a traceback (#780):** a lookup (`import doi`, `item hydrate`, `system check`) that Semantic Scholar rate limited printed about 25 lines of traceback and returned nothing; #732 had only covered 401/403. A 429 is now one warning line per run, with the traceback at debug level (`-v`); other failures keep their traceback.
+
 ## [4.4.0] - 2026-12-09
 
 A minor release: search and count for nine more sources (PubMed, Europe PMC, ERIC, INSPIRE-HEP, zbMATH, BDTD, OASIS.BR, La Referencia, OpenAlex), one request for a total and a first page (`search_page`), a provider-neutral query, a table of per-host rate limits with typed rate-limit errors that say when to retry, a deadline for one call, and `import semanticscholar --query`. It also carries the 4.3.2 fixes (see below).
