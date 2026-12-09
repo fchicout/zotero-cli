@@ -54,11 +54,9 @@ class SemanticScholarAPIClient(
     provider_name = "Semantic Scholar"
 
     def __init__(self, api_key: Optional[str] = None):
-        # 1 request per second, kept polite; the base client paces every request (and each
-        # retry after a 429) through the process-wide host throttle (Issue #715).
-        super().__init__(
-            base_url="https://api.semanticscholar.org/graph/v1/paper", min_request_interval=1.1
-        )
+        # 1 request per second, kept polite (see rate_policies); the base client paces every
+        # request (and each retry after a 429) through the process-wide host throttle (#715).
+        super().__init__(base_url="https://api.semanticscholar.org/graph/v1/paper")
         self.api_key = api_key or os.environ.get("SEMANTIC_SCHOLAR_API_KEY")
         if self.api_key:
             self.session.headers["x-api-key"] = self.api_key

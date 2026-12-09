@@ -21,9 +21,9 @@ class PubMedAPIClient(BaseAPIClient, MetadataProvider):
         base_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
         self.api_key = api_key
         self.contact_email = contact_email
-        # NCBI allows 3 requests/sec without an API key, 10 with it; the base client paces every
-        # request through the process-wide host throttle (Issue #715).
-        super().__init__(base_url=base_url, min_request_interval=0.1 if api_key else 0.34)
+        # NCBI allows 3 requests/sec without an API key, 10 with it (see rate_policies); the
+        # base client paces every request through the process-wide host throttle (Issue #715).
+        super().__init__(base_url=base_url)
 
     def _ncbi_params(self) -> Dict[str, str]:
         """NCBI asks tools to identify themselves; the contact email is the
