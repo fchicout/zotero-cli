@@ -30,7 +30,7 @@ Each client paces its requests to the host and uses the timeout below. The table
 | `api.openalex.org` | 0.34 |  | a daily usage allowance (resets at midnight UTC) | 10 | https://docs.openalex.org/ ; no limit per second found; the project default of about 3 requests/s |
 | `api.semanticscholar.org` | 1.1 |  |  | 10 | https://api.semanticscholar.org/api-docs/ (1 request/s with a key) |
 | `api.unpaywall.org` | 0.34 |  | 100,000 requests a day | 10 | https://unpaywall.org/products/api ; no limit per second found; the project default of about 3 requests/s |
-| `api.zbmath.org` | 0.34 |  |  | 10 | https://zbmath.org/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.zbmath.org` | 0.34 |  |  | 10 | https://zbmath.org/static/api/ ; no limit found; no limit per second found; the project default of about 3 requests/s |
 | `bdtd.ibict.br` | 0.34 |  |  | 10 | https://bdtd.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
 | `dblp.org` | 0.34 |  |  | 10 | https://dblp.org/faq/ ; no limit per second found; the project default of about 3 requests/s |
 | `doaj.org` | 0.34 |  |  | 10 | https://doaj.org/api/ ; no limit per second found; the project default of about 3 requests/s |
@@ -54,6 +54,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | Europe PMC | title and abstract | `(TITLE:agile OR ABSTRACT:agile) OR (TITLE:scrum OR ABSTRACT:scrum)` |
 | ERIC | title and abstract | `(title:agile OR description:agile) OR (title:scrum OR description:scrum)` |
 | INSPIRE-HEP | title and abstract | `(t agile or ab agile) or (t scrum or ab scrum)` |
+| zbMATH Open | title and abstract | `(ti:agile | ab:agile) | (ti:scrum | ab:scrum)` |
 | CORE | anywhere only | `agile OR scrum` |
 | DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
 | Semantic Scholar | anywhere only | `not supported (no OR operator)` |
@@ -77,7 +78,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | DBLP | Search | `dblp.org` | <https://dblp.org/faq/> |
 | HAL | Search | `api.archives-ouvertes.fr` | <https://api.archives-ouvertes.fr/docs> |
 | INSPIRE-HEP | Search and count | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
-| zbMATH Open | Search | `api.zbmath.org` | <https://zbmath.org/> |
+| zbMATH Open | Search and count | `api.zbmath.org` | <https://zbmath.org/> |
 | ERIC | Search and count | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |
 | BDTD (IBICT) | Brazilian theses and dissertations, PDFs from university repositories | `bdtd.ibict.br` | <https://bdtd.ibict.br/> |
 

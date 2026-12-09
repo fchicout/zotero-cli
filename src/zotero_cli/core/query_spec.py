@@ -21,7 +21,7 @@ FIELDS_ANYWHERE = "anywhere"
 # A term is plain words: query syntax in one (a quote, a bracket, `field:`) would change the
 # question or reach into the provider's dialect.
 # An expression that is itself an OR/AND of fields, which needs grouping when combined.
-_COMPOUND = re.compile(r"\s(?:OR|AND|or|and|\|)\s")
+_COMPOUND = re.compile(r"\s(?:OR|AND|or|and|\||&)\s")
 _FORBIDDEN = re.compile(r'["()\[\]{}:|&!^~*?\\]')
 
 
