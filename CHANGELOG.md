@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.4.1] - 2026-12-09
+
+A patch release: a Semantic Scholar rate limit (HTTP 429) on a lookup is one warning line instead of a traceback.
+
 ### 🐛 Fixed
 - **A Semantic Scholar 429 on a lookup is one warning, not a traceback (#780):** a lookup (`import doi`, `item hydrate`, `system check`) that Semantic Scholar rate limited printed about 25 lines of traceback and returned nothing; #732 had only covered 401/403. A 429 is now one warning line per run, with the traceback at debug level (`-v`); other failures keep their traceback.
 
