@@ -29,7 +29,7 @@ The wizard will guide you through the following fields:
 3.  **Library ID**: The User ID or Group ID of the target library.
 4.  **User ID** (Optional): Your personal User ID, used when you want to switch to personal library mode via the `--user` flag.
 5.  **Target Group Name** (Optional): The slug name of the group from its URL.
-6.  **Semantic Scholar API Key** (Optional): Used for bulk metadata lookup.
+6.  **Semantic Scholar API Key** (Optional): Used for bulk metadata lookup. Semantic Scholar removes a key that has not been used for 60 days; if yours lapsed, request a new one at [semanticscholar.org](https://www.semanticscholar.org/product/api#api-key-form) and run `init` again.
 7.  **Unpaywall Email** (Optional): Used for finding Open Access PDFs.
 
 ## Verification

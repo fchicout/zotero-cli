@@ -8,6 +8,8 @@ Your use of each service is subject to that provider's terms. Read them before b
 
 Every request carries an honest User-Agent: `zotero-cli/<version> (+https://github.com/fchicout/zotero-cli)`. If you set `unpaywall_email` in your config, it's added as `mailto:<your address>`, which Crossref and OpenAlex use to place requests in their "polite pool". zotero-cli never sends a browser User-Agent, and never retries a refused request under a different identity. A `403` with an API key fails with a message saying the key was rejected.
 
+A Semantic Scholar key is removed by Semantic Scholar when it has not been used for 60 days; a refused key (HTTP 403) is reported with that hint and the page where a new one is requested.
+
 API keys you configure (Zotero, Semantic Scholar, CORE, NCBI, OpenAlex, ...) are sent only to the provider they belong to, and are stripped when a redirect leaves that provider's origin.
 
 ## Rate limits

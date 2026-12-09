@@ -80,6 +80,8 @@ class BaseAPIClient(ABC):
 
     # What a message calls this provider; the class name without "APIClient" when unset.
     provider_name: str = ""
+    # What to do when the provider refuses the configured key (HTTP 401/403).
+    refused_key_advice: str = "Check the API key for this provider, or remove it."
 
     def _provider_label(self) -> str:
         return self.provider_name or type(self).__name__.removesuffix("APIClient")
@@ -96,7 +98,7 @@ class BaseAPIClient(ABC):
             )
         if status in (401, 403):
             advice = (
-                "Check the API key for this provider, or remove it."
+                self.refused_key_advice
                 if getattr(self, "api_key", None)
                 else "Try again later, or configure an API key for this provider."
             )
