@@ -162,5 +162,6 @@ def test_any_and_all_are_the_only_matches():
 def test_the_docs_show_the_same_dialects():
     text = DOCS.read_text(encoding="utf-8")
 
-    assert BEGIN in text and END in text
+    assert BEGIN in text
+    assert END in text
     assert text.split(BEGIN)[1].split(END)[0].strip() == _table()
