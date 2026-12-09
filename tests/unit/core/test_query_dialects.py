@@ -21,6 +21,7 @@ from zotero_cli.infra.bdtd_api import BDTDAPIClient
 from zotero_cli.infra.core_api import CoreAPIClient
 from zotero_cli.infra.doaj_api import DOAJAPIClient
 from zotero_cli.infra.openalex_api import OpenAlexAPIClient
+from zotero_cli.infra.pubmed_api import PubMedAPIClient
 from zotero_cli.infra.semantic_scholar_api import SemanticScholarAPIClient
 
 DOCS = Path(__file__).resolve().parents[3] / "docs" / "DATA_SOURCES.md"
@@ -33,6 +34,7 @@ TWO_ANYWHERE = QuerySpec(("agile", "scrum"), fields=FIELDS_ANYWHERE)
 PROVIDERS = [
     ("arXiv", ArxivLibGateway),
     ("OpenAlex", OpenAlexAPIClient),
+    ("PubMed", PubMedAPIClient),
     ("CORE", CoreAPIClient),
     ("DOAJ", DOAJAPIClient),
     ("Semantic Scholar", SemanticScholarAPIClient),
