@@ -88,7 +88,10 @@ _POLICIES = [
     ),
     RatePolicy("inspirehep.net", source="https://inspirehep.net/api/ ; " + _PROJECT_DEFAULT),
     RatePolicy("api.zbmath.org", source="https://zbmath.org/ ; " + _PROJECT_DEFAULT),
-    RatePolicy("api.ies.ed.gov", source="https://eric.ed.gov/ ; " + _PROJECT_DEFAULT),
+    RatePolicy(
+        "api.ies.ed.gov",
+        source="https://eric.ed.gov/?api ; no limit found; " + _PROJECT_DEFAULT,
+    ),
     RatePolicy("bdtd.ibict.br", source="https://bdtd.ibict.br/ ; " + _PROJECT_DEFAULT),
 ]
 

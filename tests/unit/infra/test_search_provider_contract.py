@@ -1,0 +1,144 @@
+"""What every search-and-count provider built on PagedSearchClient must do (Issues #744-#749).
+
+Each provider is described by how its service answers: the JSON for `total` matches of which a
+page of `ids` is returned. The same checks then run against every one of them."""
+
+from typing import Any, Dict, List
+
+import pytest
+import requests
+
+from zotero_cli.core.exceptions import RateLimited, Unavailable
+from zotero_cli.core.interfaces import (
+    CountableMetadataProvider,
+    CountedSearchProvider,
+    SearchableMetadataProvider,
+)
+from zotero_cli.infra.eric_api import ERICAPIClient
+
+
+def _eric(total: int, ids: List[int]) -> Dict[str, Any]:
+    return {
+        "response": {
+            "numFound": total,
+            "docs": [{"id": f"EJ{i}", "title": f"paper {i}", "description": "d"} for i in ids],
+        }
+    }
+
+
+# name -> (client class, answer builder, the request parameters that carry offset and size)
+PROVIDERS: Dict[str, Any] = {
+    "ERIC": (ERICAPIClient, _eric, ("start", "rows")),
+}
+TOTAL = 250
+
+
+class _Answer:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def json(self):
+        return self.payload
+
+
+def _fake(name: str):
+    cls, answer, (offset_key, size_key) = PROVIDERS[name]
+    client = cls()
+    client.min_request_interval = 0
+    client.calls = []
+    client.failure = None
+    client.payload = None
+
+    def get(endpoint="", params=None, deadline=None):
+        client.calls.append(dict(params or {}))
+        if client.failure:
+            raise client.failure
+        if client.payload is not None:
+            return _Answer(client.payload)
+        offset, size = int(params[offset_key]), int(params[size_key])
+        return _Answer(answer(TOTAL, list(range(offset, min(offset + size, TOTAL)))))
+
+    client._get = get
+    return client
+
+
+names = pytest.mark.parametrize("name", sorted(PROVIDERS))
+
+
+@names
+def test_it_has_all_the_capabilities(name):
+    client = PROVIDERS[name][0]()
+
+    assert isinstance(client, SearchableMetadataProvider)
+    assert isinstance(client, CountableMetadataProvider)
+    assert isinstance(client, CountedSearchProvider)
+
+
+@names
+def test_count_is_one_request_for_one_record(name):
+    client = _fake(name)
+
+    assert client.count("agile") == TOTAL
+    assert len(client.calls) == 1
+    assert int(client.calls[0][PROVIDERS[name][2][1]]) == 1
+
+
+@names
+def test_search_page_is_one_request(name):
+    client = _fake(name)
+
+    total, papers = client.search_page("agile", max_results=4)
+
+    assert (total, len(papers), len(client.calls)) == (TOTAL, 4, 1)
+    assert papers[0].title == "paper 0"
+
+
+@names
+def test_search_pages_until_the_matches_run_out(name):
+    client = _fake(name)
+
+    assert len(list(client.search("agile", max_results=1000))) == TOTAL
+
+
+@names
+def test_search_stops_at_max_results(name):
+    client = _fake(name)
+
+    assert len(list(client.search("agile", max_results=120))) == 120
+
+
+@names
+@pytest.mark.parametrize("call", ["count", "search_page", "search"])
+def test_a_failed_request_raises(name, call):
+    client = _fake(name)
+    client.failure = requests.exceptions.ConnectionError("down")
+
+    with pytest.raises(Unavailable):
+        _drive(client, call)
+
+
+@names
+@pytest.mark.parametrize("call", ["count", "search_page", "search"])
+def test_a_429_is_rate_limited(name, call):
+    client = _fake(name)
+    response = requests.Response()
+    response.status_code = 429
+    client.failure = requests.exceptions.HTTPError("429", response=response)
+
+    with pytest.raises(RateLimited):
+        _drive(client, call)
+
+
+@names
+def test_an_answer_that_is_not_an_object_is_unreadable_not_zero(name):
+    client = _fake(name)
+    client.payload = ["unexpected"]
+
+    with pytest.raises(Unavailable, match="could not be read"):
+        client.count("agile")
+
+
+def _drive(client, call):
+    if call == "search":
+        return list(client.search("agile"))
+    return getattr(client, call)("agile")
