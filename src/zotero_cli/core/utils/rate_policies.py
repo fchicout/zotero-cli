@@ -91,7 +91,10 @@ _POLICIES = [
         source="https://inspirehep.net/help/knowledge-base/inspire-api-overview ; "
         + _PROJECT_DEFAULT,
     ),
-    RatePolicy("api.zbmath.org", source="https://zbmath.org/ ; " + _PROJECT_DEFAULT),
+    RatePolicy(
+        "api.zbmath.org",
+        source="https://zbmath.org/static/api/ ; no limit found; " + _PROJECT_DEFAULT,
+    ),
     RatePolicy(
         "api.ies.ed.gov",
         source="https://eric.ed.gov/?api ; no limit found; " + _PROJECT_DEFAULT,

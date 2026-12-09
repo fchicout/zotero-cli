@@ -16,6 +16,7 @@ from zotero_cli.core.interfaces import (
 )
 from zotero_cli.infra.eric_api import ERICAPIClient
 from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
+from zotero_cli.infra.zbmath_api import ZBMathAPIClient
 
 
 def _eric(total: int, ids: List[int]) -> Dict[str, Any]:
@@ -38,10 +39,23 @@ def _inspire(total: int, ids: List[int]) -> Dict[str, Any]:
     }
 
 
+def _zbmath(total: int, ids: List[int]) -> Dict[str, Any]:
+    return {
+        "status": {"nr_total_results": total},
+        "result": [{"id": i, "title": {"title": f"paper {i}"}} for i in ids],
+    }
+
+
 # name -> (client class, answer builder, the request parameter that carries the page size, and
 # how to read the offset of the first record asked for from the request's parameters)
 PROVIDERS: Dict[str, Any] = {
     "ERIC": (ERICAPIClient, _eric, "rows", lambda p: int(p["start"])),
+    "zbMATH Open": (
+        ZBMathAPIClient,
+        _zbmath,
+        "results_per_page",
+        lambda p: int(p["page"]) * int(p["results_per_page"]),
+    ),
     "INSPIRE-HEP": (
         InspireHEPAPIClient,
         _inspire,
