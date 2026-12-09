@@ -10,7 +10,8 @@ from zotero_cli.core.interfaces import (
     SearchableMetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.infra.base_api_client import BaseAPIClient, is_not_found
+from zotero_cli.core.utils.provider_notes import SEMANTIC_SCHOLAR_KEY_EXPIRY
+from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,10 @@ def _report_failure(error: Exception, doing: str, has_key: bool) -> None:
         return
     _refusal_reported = True
     refused, advice = (
-        ("the API key", "Check semantic_scholar_api_key, or remove it.")
+        (
+            "the API key",
+            f"Check semantic_scholar_api_key, or remove it. {SEMANTIC_SCHOLAR_KEY_EXPIRY}",
+        )
         if has_key
         else ("the request", "Try again later, or set semantic_scholar_api_key.")
     )
@@ -51,6 +55,9 @@ def _report_failure(error: Exception, doing: str, has_key: bool) -> None:
 class SemanticScholarAPIClient(
     BaseAPIClient, MetadataProvider, SearchableMetadataProvider, CountableMetadataProvider
 ):
+    provider_name = "Semantic Scholar"
+    refused_key_advice = f"Check the API key, or remove it. {SEMANTIC_SCHOLAR_KEY_EXPIRY}"
+
     def __init__(self, api_key: Optional[str] = None):
         # 1 request per second, kept polite; the base client paces every request (and each
         # retry after a 429) through the process-wide host throttle (Issue #715).
@@ -124,9 +131,8 @@ class SemanticScholarAPIClient(
                     },
                 )
                 data: Dict[str, Any] = response.json()
-            except Exception as e:
-                self._report(e, f"searching for {query!r}")
-                return
+            except REQUEST_ERRORS as error:
+                raise self._failure(error, f"searching for {query!r}") from error
 
             total = data.get("total", 0)
             papers = data.get("data", [])
@@ -154,9 +160,8 @@ class SemanticScholarAPIClient(
                 params={"query": query, "limit": 1, "fields": "title"},
             )
             data: Dict[str, Any] = response.json()
-        except Exception as e:
-            self._report(e, f"counting results for {query!r}")
-            return 0
+        except REQUEST_ERRORS as error:
+            raise self._failure(error, f"counting results for {query!r}") from error
         return int(data.get("total", 0))
 
     def _report(self, error: Exception, doing: str) -> None:

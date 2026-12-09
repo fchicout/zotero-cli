@@ -10,7 +10,7 @@ from zotero_cli.core.interfaces import (
     SearchableMetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.infra.base_api_client import BaseAPIClient, is_not_found
+from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
 
 logger = logging.getLogger(__name__)
 
@@ -71,9 +71,8 @@ class DOAJAPIClient(
             page_size = min(_MAX_PER_PAGE, max_results - fetched)
             try:
                 data = self._search_page(query, page=page, page_size=page_size)
-            except Exception:
-                logger.exception(f"DOAJAPIClient: Error searching for '{query}'")
-                return
+            except REQUEST_ERRORS as error:
+                raise self._failure(error, f"searching for {query!r}") from error
 
             results = data.get("results", [])
             if not results:
@@ -95,9 +94,8 @@ class DOAJAPIClient(
         """
         try:
             data = self._search_page(query, page=1, page_size=1)
-        except Exception:
-            logger.exception(f"DOAJAPIClient: Error counting results for '{query}'")
-            return 0
+        except REQUEST_ERRORS as error:
+            raise self._failure(error, f"counting results for {query!r}") from error
         return int(data.get("total", 0))
 
     def _search_page(self, query: str, page: int, page_size: int) -> Dict[str, Any]:

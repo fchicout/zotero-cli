@@ -8,7 +8,7 @@ from rapidfuzz.distance import Levenshtein
 from zotero_cli.core.interfaces import MetadataProvider, SearchableMetadataProvider
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.utils.url_safety import safe_get_text, safe_head
-from zotero_cli.infra.base_api_client import BaseAPIClient
+from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient
 
 logger = logging.getLogger(__name__)
 
@@ -117,9 +117,8 @@ class BDTDAPIClient(BaseAPIClient, MetadataProvider, SearchableMetadataProvider)
                     },
                 )
                 data = response.json()
-            except Exception:
-                logger.exception(f"BDTDAPIClient: Error searching for '{query}'")
-                return
+            except REQUEST_ERRORS as error:
+                raise self._failure(error, f"searching for {query!r}") from error
 
             records = data.get("records", [])
             if not records:
