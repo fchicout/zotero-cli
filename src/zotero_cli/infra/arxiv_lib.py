@@ -1,10 +1,10 @@
 import re
-from typing import Iterator
+from typing import Iterator, List, Tuple
 
 import arxiv
 
 from zotero_cli.core.exceptions import Unavailable
-from zotero_cli.core.interfaces import ArxivGateway
+from zotero_cli.core.interfaces import ArxivGateway, CountedSearchProvider
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.utils.rate_policies import policy_for
 
@@ -33,7 +33,11 @@ def _unavailable(error: arxiv.HTTPError) -> Unavailable:
     return Unavailable(f"arXiv could not be reached (HTTP {error.status}); try again later.")
 
 
-class ArxivLibGateway(ArxivGateway):
+# arXiv's API returns at most this many entries for one request.
+_MAX_PAGE = 2000
+
+
+class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
     def search(
         self,
         query: str,
@@ -98,6 +102,20 @@ class ArxivLibGateway(ArxivGateway):
                 pdf_url=result.pdf_url,
                 publication=result.journal_ref,
             )
+
+    def search_page(self, query: str, max_results: int = 10) -> Tuple[int, List[ResearchPaper]]:
+        """The total and the first `max_results` papers from one request: the feed carries
+        `opensearch:totalResults` with its entries, so a count and a first page cost one
+        request of arXiv's one-every-3-seconds allowance, not two (Issue #752)."""
+        size = max(1, min(max_results, _MAX_PAGE))
+        search = arxiv.Search(query=query, max_results=size)
+        client = _client()
+        url = client._format_url(search, 0, size)
+        try:
+            feed = client._parse_feed(url, first_page=True)
+        except arxiv.HTTPError as error:
+            raise _unavailable(error) from error
+        return int(feed.header.total_results), list(self._map_results(iter(feed.results)))
 
     def count(self, query: str) -> int:
         """

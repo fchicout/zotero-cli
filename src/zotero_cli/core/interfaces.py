@@ -295,6 +295,20 @@ class CountableMetadataProvider(ABC):
         pass
 
 
+class CountedSearchProvider(ABC):
+    """
+    Optional capability for a provider that returns a query's total with its first page, so a
+    caller can show "about N results" and the first few from one request instead of two
+    (Issue #752): `count()` throws the page away and `search()` the total. The request budget
+    matters: arXiv allows one request every 3 seconds and OpenAlex charges per search.
+    """
+
+    @abstractmethod
+    def search_page(self, query: str, max_results: int = 10) -> Tuple[int, List[ResearchPaper]]:
+        """(total number of matches, the first `max_results` of them). Raises `Unavailable`
+        when the request fails, never a total of 0 for a failure."""
+
+
 class ArxivGateway(ABC):
     @abstractmethod
     def search(

@@ -1,26 +1,22 @@
 import logging
 import urllib.parse
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
 from zotero_cli.core.interfaces import (
-    CountableMetadataProvider,
     MetadataProvider,
-    SearchableMetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
+from zotero_cli.infra.base_api_client import is_not_found
+from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
 
 # DOAJ's search endpoint's max results per page (doaj.org/api/v2/docs).
-_MAX_PER_PAGE = 100
 
 
-class DOAJAPIClient(
-    BaseAPIClient, MetadataProvider, SearchableMetadataProvider, CountableMetadataProvider
-):
+class DOAJAPIClient(PagedSearchClient, MetadataProvider):
     """
     Client for the Directory of Open Access Journals (doaj.org) search API.
     No API key required (Issue #190).
@@ -51,52 +47,20 @@ class DOAJAPIClient(
             logger.exception(f"DOAJAPIClient: Error fetching metadata for {identifier}")
             return None
 
-    def search(
-        self,
-        query: str,
-        max_results: int = 100,
-        sort_by: str = "relevance",
-        sort_order: str = "descending",
-    ) -> Iterator[ResearchPaper]:
-        """
-        Free-text/topic search via DOAJ's search API (Issue #190).
-        sort_by/sort_order are accepted for interface parity with
-        ArxivGateway.search/SearchableMetadataProvider but not honored -
-        DOAJ's search endpoint doesn't expose a documented sort override
-        beyond its own relevance ranking.
-        """
-        page = 1
-        fetched = 0
-        while fetched < max_results:
-            page_size = min(_MAX_PER_PAGE, max_results - fetched)
-            try:
-                data = self._search_page(query, page=page, page_size=page_size)
-            except REQUEST_ERRORS as error:
-                raise self._failure(error, f"searching for {query!r}") from error
+    def _page_request(
+        self, query: str, offset: int, limit: int, count_only: bool = False
+    ) -> Tuple[str, Dict[str, Any]]:
+        # DOAJ pages by number; the query is part of the path (see _search_page).
+        return urllib.parse.quote(query, safe=""), {
+            "page": offset // limit + 1,
+            "pageSize": limit,
+        }
 
-            results = data.get("results", [])
-            if not results:
-                return
+    def _total(self, data: Dict[str, Any]) -> int:
+        return int(data.get("total") or 0)
 
-            for item in results:
-                yield self._map_to_research_paper(item)
-                fetched += 1
-                if fetched >= max_results:
-                    return
-
-            page += 1
-
-    def count(self, query: str) -> int:
-        """
-        Returns the total result count for a query without fetching full
-        article records (Issue #190) - requests a single-item page and
-        reads the same `total` field search() already paginates against.
-        """
-        try:
-            data = self._search_page(query, page=1, page_size=1)
-        except REQUEST_ERRORS as error:
-            raise self._failure(error, f"counting results for {query!r}") from error
-        return int(data.get("total", 0))
+    def _records(self, data: Dict[str, Any]) -> List[Any]:
+        return list(data.get("results") or [])
 
     def _search_page(self, query: str, page: int, page_size: int) -> Dict[str, Any]:
         # DOAJ's search endpoint embeds the query in the URL path, not a

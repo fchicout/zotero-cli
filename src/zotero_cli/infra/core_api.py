@@ -1,27 +1,23 @@
 import logging
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
 from zotero_cli.core.interfaces import (
-    CountableMetadataProvider,
     MetadataProvider,
-    SearchableMetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
+from zotero_cli.infra.base_api_client import is_not_found
+from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
 
 # CORE's search endpoint's max results per page (api.core.ac.uk/docs/v3).
-_MAX_PER_PAGE = 100
 
 _SEARCH_ENDPOINT = "search/works"
 
 
-class CoreAPIClient(
-    BaseAPIClient, MetadataProvider, SearchableMetadataProvider, CountableMetadataProvider
-):
+class CoreAPIClient(PagedSearchClient, MetadataProvider):
     """
     Client for the CORE (core.ac.uk) open-access aggregator's search API v3
     (Issue #190). Requires a free API key (registration at core.ac.uk); the
@@ -64,57 +60,16 @@ class CoreAPIClient(
             logger.exception(f"CoreAPIClient: Error fetching metadata for {identifier}")
             return None
 
-    def search(
-        self,
-        query: str,
-        max_results: int = 100,
-        sort_by: str = "relevance",
-        sort_order: str = "descending",
-    ) -> Iterator[ResearchPaper]:
-        """
-        Free-text/topic search via GET /search/works (Issue #190).
-        sort_by/sort_order are accepted for interface parity with
-        ArxivGateway.search/SearchableMetadataProvider but not honored -
-        CORE's default is relevance ranking, with no documented override
-        used here.
-        """
-        offset = 0
-        fetched = 0
-        while fetched < max_results:
-            limit = min(_MAX_PER_PAGE, max_results - fetched)
-            try:
-                response = self._get(
-                    endpoint=_SEARCH_ENDPOINT,
-                    params={"q": query, "limit": limit, "offset": offset},
-                )
-                data = response.json()
-            except REQUEST_ERRORS as error:
-                raise self._failure(error, f"searching for {query!r}") from error
+    def _page_request(
+        self, query: str, offset: int, limit: int, count_only: bool = False
+    ) -> Tuple[str, Dict[str, Any]]:
+        return _SEARCH_ENDPOINT, {"q": query, "limit": limit, "offset": offset}
 
-            results = data.get("results", [])
-            if not results:
-                return
+    def _total(self, data: Dict[str, Any]) -> int:
+        return int(data.get("totalHits") or 0)
 
-            for item in results:
-                yield self._map_to_research_paper(item)
-                fetched += 1
-                if fetched >= max_results:
-                    return
-
-            offset += len(results)
-
-    def count(self, query: str) -> int:
-        """
-        Returns the total result count for a query without fetching full
-        work records (Issue #190) - requests a single-item page and reads
-        `totalHits`, the same total search() paginates against.
-        """
-        try:
-            response = self._get(endpoint=_SEARCH_ENDPOINT, params={"q": query, "limit": 1})
-            data = response.json()
-        except REQUEST_ERRORS as error:
-            raise self._failure(error, f"counting results for {query!r}") from error
-        return int(data.get("totalHits", 0))
+    def _records(self, data: Dict[str, Any]) -> List[Any]:
+        return list(data.get("results") or [])
 
     def _map_to_research_paper(self, item: Dict[str, Any]) -> ResearchPaper:
         title = item.get("title") or ""
