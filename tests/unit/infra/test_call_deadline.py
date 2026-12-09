@@ -178,7 +178,8 @@ def test_a_server_that_stays_busy_fails_with_its_status_and_the_attempts(clock, 
 
     assert raised.value.response.status_code == status
     message = str(client._failure(raised.value, "counting results for 'q'"))
-    assert f"HTTP {status}" in message and "after 3 attempts" in message
+    assert f"HTTP {status}" in message
+    assert "after 3 attempts" in message
 
 
 def test_other_server_errors_are_not_retried(clock):

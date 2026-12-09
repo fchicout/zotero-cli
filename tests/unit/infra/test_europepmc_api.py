@@ -93,7 +93,8 @@ def test_search_page_is_one_core_request_with_the_total_and_the_papers():
     total, papers = client.search_page("agile", max_results=3)
 
     assert total == 250
-    assert len(papers) == 3 and len(client.calls) == 1
+    assert len(papers) == 3
+    assert len(client.calls) == 1
     assert client.calls[0][1]["resultType"] == "core"
 
 
@@ -203,7 +204,8 @@ def test_a_lookup_by_doi_or_pmid_is_a_one_item_search():
 
     paper = client.get_paper_metadata("10.1000/100")
 
-    assert paper is not None and paper.doi == "10.1000/100"
+    assert paper is not None
+    assert paper.doi == "10.1000/100"
     assert client.calls[0][1]["query"] == 'DOI:"10.1000/100"'
     assert client.calls[0][1]["pageSize"] == 1
     client.get_paper_metadata("12345")
