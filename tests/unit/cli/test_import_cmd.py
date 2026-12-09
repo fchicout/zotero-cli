@@ -338,18 +338,22 @@ def test_import_semanticscholar_a_refused_key_imports_nothing_and_says_so(mock_i
         list(papers)
     )
 
+    command, args = ImportCommand(), _s2_args()
+
     with patch(
         "zotero_cli.infra.factory.GatewayFactory.get_semantic_scholar_client", return_value=fake
     ):
         with pytest.raises(Unavailable, match="refused the request") as raised:
-            ImportCommand().execute(_s2_args())
+            command.execute(args)
 
     assert raised.value.exit_code == 5
 
 
 def test_import_semanticscholar_limit_must_be_positive(mock_import_service):
+    command, args = ImportCommand(), _s2_args(limit=0)
+
     with pytest.raises(UsageError, match="at least 1"):
-        ImportCommand().execute(_s2_args(limit=0))
+        command.execute(args)
 
 
 def test_import_semanticscholar_requires_a_query_and_a_collection():
