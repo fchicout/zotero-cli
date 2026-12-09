@@ -1,14 +1,31 @@
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from zotero_cli.core.interfaces import MetadataProvider
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.infra.base_api_client import BaseAPIClient
+from zotero_cli.core.query_spec import (
+    FIELDS_ANYWHERE,
+    FIELDS_TITLE_ABSTRACT,
+    QuerySpec,
+    combine,
+    quote,
+)
+from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
 
 
-class InspireHEPAPIClient(BaseAPIClient, MetadataProvider):
+# The record fields a paper is built from; asking for no more keeps each answer small.
+_FIELDS = (
+    "titles,abstracts,authors.full_name,arxiv_eprints,dois,publication_info,"
+    "collaborations,report_numbers,control_number"
+)
+
+
+class InspireHEPAPIClient(PagedSearchClient, MetadataProvider):
+    provider_name = "INSPIRE-HEP"
+    query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+
     def __init__(self) -> None:
         # INSPIRE-HEP base URL
         base_url = "https://inspirehep.net/api/literature"
@@ -45,6 +62,37 @@ class InspireHEPAPIClient(BaseAPIClient, MetadataProvider):
             return self._map_to_research_paper(hits[0].get("metadata", {}))
 
         return self._lookup(identifier, fetch)
+
+    def build_query(self, spec: QuerySpec) -> str:
+        """INSPIRE's own query language: `t` is the title, `ab` the abstract, and the operators
+        are lower-case (Issue #745)."""
+
+        def term_expression(term: str) -> str:
+            word = quote(term)
+            if spec.fields == FIELDS_TITLE_ABSTRACT:
+                return f"t {word} or ab {word}"
+            return word
+
+        return combine(spec, term_expression, any_operator="or", all_operator="and")
+
+    def _page_request(
+        self, query: str, offset: int, limit: int, count_only: bool = False
+    ) -> Tuple[str, Dict[str, Any]]:
+        # INSPIRE pages by number (from 1) and size, so `offset` is a multiple of `limit`.
+        return "", {
+            "q": query,
+            "size": limit,
+            "page": offset // limit + 1,
+            "fields": "titles" if count_only else _FIELDS,
+        }
+
+    def _total(self, data: Dict[str, Any]) -> int:
+        return int((data.get("hits") or {}).get("total") or 0)
+
+    def _records(self, data: Dict[str, Any]) -> List[Any]:
+        """Each hit's `metadata`, which is what a paper is built from."""
+        hits = (data.get("hits") or {}).get("hits") or []
+        return [hit.get("metadata") or {} for hit in hits]
 
     def _map_to_research_paper(self, metadata: Dict[str, Any]) -> ResearchPaper:
         # Title

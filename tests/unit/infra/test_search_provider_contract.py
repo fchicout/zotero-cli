@@ -15,6 +15,7 @@ from zotero_cli.core.interfaces import (
     SearchableMetadataProvider,
 )
 from zotero_cli.infra.eric_api import ERICAPIClient
+from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
 
 
 def _eric(total: int, ids: List[int]) -> Dict[str, Any]:
@@ -26,9 +27,27 @@ def _eric(total: int, ids: List[int]) -> Dict[str, Any]:
     }
 
 
-# name -> (client class, answer builder, the request parameters that carry offset and size)
+def _inspire(total: int, ids: List[int]) -> Dict[str, Any]:
+    return {
+        "hits": {
+            "total": total,
+            "hits": [
+                {"id": str(i), "metadata": {"titles": [{"title": f"paper {i}"}]}} for i in ids
+            ],
+        }
+    }
+
+
+# name -> (client class, answer builder, the request parameter that carries the page size, and
+# how to read the offset of the first record asked for from the request's parameters)
 PROVIDERS: Dict[str, Any] = {
-    "ERIC": (ERICAPIClient, _eric, ("start", "rows")),
+    "ERIC": (ERICAPIClient, _eric, "rows", lambda p: int(p["start"])),
+    "INSPIRE-HEP": (
+        InspireHEPAPIClient,
+        _inspire,
+        "size",
+        lambda p: (int(p["page"]) - 1) * int(p["size"]),
+    ),
 }
 TOTAL = 250
 
@@ -42,7 +61,7 @@ class _Answer:
 
 
 def _fake(name: str):
-    cls, answer, (offset_key, size_key) = PROVIDERS[name]
+    cls, answer, size_key, offset_of = PROVIDERS[name]
     client = cls()
     client.min_request_interval = 0
     client.calls = []
@@ -55,7 +74,7 @@ def _fake(name: str):
             raise client.failure
         if client.payload is not None:
             return _Answer(client.payload)
-        offset, size = int(params[offset_key]), int(params[size_key])
+        offset, size = offset_of(params), int(params[size_key])
         return _Answer(answer(TOTAL, list(range(offset, min(offset + size, TOTAL)))))
 
     client._get = get
@@ -80,7 +99,7 @@ def test_count_is_one_request_for_one_record(name):
 
     assert client.count("agile") == TOTAL
     assert len(client.calls) == 1
-    assert int(client.calls[0][PROVIDERS[name][2][1]]) == 1
+    assert int(client.calls[0][PROVIDERS[name][2]]) == 1
 
 
 @names
