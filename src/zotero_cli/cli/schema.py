@@ -69,6 +69,7 @@ COMMAND_EFFECTS: Dict[str, str] = {
             "import doi",
             "import file",
             "import manual",
+            "import semanticscholar",
             "item add",
             "item delete",
             "item hydrate",
