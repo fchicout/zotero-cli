@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-09
+
+A minor release: search and count for nine more sources (PubMed, Europe PMC, ERIC, INSPIRE-HEP, zbMATH, BDTD, OASIS.BR, La Referencia, OpenAlex), one request for a total and a first page (`search_page`), a provider-neutral query, a table of per-host rate limits with typed rate-limit errors that say when to retry, a deadline for one call, and `import semanticscholar --query`. It also carries the 4.3.2 fixes (see below).
+
 ### ✨ Added
 - **OpenAlex `count()` and `search_page()`, with a title-and-abstract scope; arXiv calls are paced (#753):** `OpenAlexAPIClient` now has `count()` (a one-item request that selects only the id and reads `meta.count`) and `search_page()`, and `build_query` can limit a search to the title and abstract through OpenAlex's `title_and_abstract.search:` filter (its plain `search` also looks in the full text). A query that starts with that filter is sent as the filter. `ArxivLibGateway` calls (`search`, `search_page`, `count`) now wait for their turn on the shared host throttle (3 seconds, process-wide): each call built its own `arxiv.Client`, which spaces only its own requests, so a loop of `count()` calls went out as fast as arXiv answered. An arXiv HTTP 429 is a `RateLimited`.
 - **OpenAlex's second page is the next records:** `search()` asked for `per-page=min(200, remaining)` with an increasing `page`, so a `max_results` that is not a multiple of 200 skipped or repeated records on the last page; the page size is now constant.
@@ -20,9 +24,16 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 - **`import semanticscholar --query` (#770):** bulk-imports the results of a Semantic Scholar search into a collection (`--limit`, default 20), using the configured `semantic_scholar_api_key`. A refused key (HTTP 403) or a rate limit stops the command with a message that says what to do (exit 5) and imports nothing.
 - **`RateLimited` and `QuotaExhausted` say when to try again (#755):** `RateLimited.retry_after` is the seconds the provider asked to wait; `QuotaExhausted.resets_at` is when a spent allowance comes back (a long `Retry-After`, or OpenAlex's `daily_budget` answer, which resets at midnight UTC). A job can schedule its next try instead of guessing. `OpenAlexAPIClient.last_usage` (a `ProviderUsage`: limit, remaining, resets_at, in USD) is read from the budget headers of every answer. The command line still waits up to 30 seconds and then fails with the same message.
 - **One table of per-host rate policies (#754):** the interval between requests (and the one that applies with an API key), the allowance that runs out, the timeout and the source of each number are in `core/utils/rate_policies.py` and listed in `docs/DATA_SOURCES.md`. The clients and the arXiv gateway read it, and a test fails when a client talks to a host with no entry. Behaviour is unchanged: the values are the ones the clients already used.
+- **Request pacing can be shared between processes (#756):** `HOST_THROTTLE` keeps requests to a host apart only inside one process, so two processes of the same program could together break a provider's rule (arXiv: one request every three seconds). The docs and the module now say so, and the slots can be kept outside the process: `ZOTERO_CLI_SHARED_THROTTLE=1` stores each host's next free time in small files under the per-user state directory, under a file lock (one machine), and a library user can supply any object with `reserve(host, interval)` through `HOST_THROTTLE.use_backend(...)`. The default stays the in-memory one.
 
 ### 🐛 Fixed
 - **The zbMATH DOI and Zbl lookup read a response the service does not send:** it asked `/document?q=` and read a flat `results` list; the service answers `document/_search` with nested `result` records (a 307 redirect from the old path). The lookup now runs a one-record search on `doi:` or `an:` and reads the real fields.
+
+## [4.3.2] - 2026-12-09
+
+A patch release. A failed `count()` or `search()` on CORE, DOAJ, Semantic Scholar, OpenAlex and BDTD now raises instead of returning 0 or an empty result, so code that relied on the 0 will see an error (exit 5). A refused Semantic Scholar key now says it may have lapsed after 60 days unused.
+
+### 🐛 Fixed
 - **A refused Semantic Scholar key says it may have lapsed (#772):** Semantic Scholar removes an API key that has not been used for 60 days, and a user whose key lapsed only saw HTTP 403 and "check the key". The `init` prompt, `config.toml.example`, the docs, the error from a search or count, the one-line warning from a lookup and `system check` now say so and where to request a new key.
 - **A failed `count()` or `search()` no longer looks like "no results" (#750):** on CORE, DOAJ, Semantic Scholar, OpenAlex (search) and BDTD (search), a refused or failed request logged an error and returned `0` or an empty search, so a statistic built on it was silently wrong. These calls now raise `Unavailable` (exit 5), or `RateLimited` for HTTP 429, with a message that names the provider and says what to do. This is a behaviour change for code that relied on the `0`.
 
