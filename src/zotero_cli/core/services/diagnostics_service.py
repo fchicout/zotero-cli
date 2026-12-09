@@ -4,6 +4,7 @@ from typing import List, Optional
 from zotero_cli.core.config import ZoteroConfig
 from zotero_cli.core.interfaces import CredentialCheck, MetadataProvider
 from zotero_cli.core.services.metadata_aggregator import MetadataAggregatorService
+from zotero_cli.core.utils.provider_notes import SEMANTIC_SCHOLAR_KEY_EXPIRY
 
 # A stable, long-lived DOI used purely as a lightweight connectivity/credential
 # probe against metadata providers - not a real research dependency.
@@ -97,9 +98,12 @@ class DiagnosticsService:
                 STATUS_NOT_CONFIGURED,
                 "No API key set (works anonymously, rate-limited)",
             )
-        return self._probe_metadata_client(
+        result = self._probe_metadata_client(
             _CHECK_SEMANTIC_SCHOLAR, self.metadata_aggregator.semantic_scholar
         )
+        if result.status == STATUS_FAILED:
+            result.details = f"{result.details}. {SEMANTIC_SCHOLAR_KEY_EXPIRY}"
+        return result
 
     def _check_unpaywall(self) -> CheckResult:
         if not self.config.unpaywall_email:
