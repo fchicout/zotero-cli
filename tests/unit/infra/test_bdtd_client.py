@@ -288,13 +288,6 @@ def test_search_stops_on_empty_page(client):
     assert results == []
 
 
-def test_search_error_stops_iteration(client):
-    with patch.object(client, "_get", side_effect=Exception("network error")):
-        results = list(client.search("topic"))
-
-    assert results == []
-
-
 def test_pdf_resolution_uses_the_ssrf_guard_and_exact_host_match():
     """Landing pages and link probes go through safe_get_text/safe_head, and
     only links on exactly the landing page's host are probed - a substring

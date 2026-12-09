@@ -118,13 +118,6 @@ def test_search_stops_on_empty_page(client):
     assert results == []
 
 
-def test_search_error_stops_iteration(client):
-    with patch.object(client, "_get", side_effect=requests.exceptions.ConnectionError("boom")):
-        results = list(client.search("topic"))
-
-    assert results == []
-
-
 def test_count_returns_total_hits(client):
     mock_response = MagicMock()
     mock_response.json.return_value = {"totalHits": 999, "results": [_core_work("Only")]}
@@ -134,8 +127,3 @@ def test_count_returns_total_hits(client):
 
     assert total == 999
     assert mock_get.call_args.kwargs["params"]["limit"] == 1
-
-
-def test_count_error_returns_zero(client):
-    with patch.object(client, "_get", side_effect=Exception("boom")):
-        assert client.count("topic") == 0

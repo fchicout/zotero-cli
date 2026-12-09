@@ -6,7 +6,7 @@ import requests
 from zotero_cli.core.interfaces import MetadataProvider, SearchableMetadataProvider
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.utils.normalization import strip_doi_prefix
-from zotero_cli.infra.base_api_client import BaseAPIClient, is_not_found
+from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
 
 logger = logging.getLogger(__name__)
 
@@ -86,9 +86,8 @@ class OpenAlexAPIClient(BaseAPIClient, MetadataProvider, SearchableMetadataProvi
             try:
                 response = self._get(params=params)
                 data = response.json()
-            except Exception:
-                logger.exception(f"OpenAlexAPIClient: Error searching for {query!r}")
-                return
+            except REQUEST_ERRORS as error:
+                raise self._failure(error, f"searching for {query!r}") from error
 
             results = data.get("results", [])
             if not results:
