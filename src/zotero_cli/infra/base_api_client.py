@@ -15,6 +15,7 @@ from tenacity import (
 from zotero_cli.core.exceptions import RateLimited, Unavailable
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.utils.host_throttle import HOST_THROTTLE, host_of
+from zotero_cli.core.utils.rate_policies import policy_for
 from zotero_cli.core.utils.retry_after import parse_retry_after
 from zotero_cli.core.utils.user_agent import user_agent
 
@@ -58,7 +59,7 @@ class BaseAPIClient(ABC):
         self,
         base_url: str,
         headers: Optional[Dict[str, str]] = None,
-        min_request_interval: float = 0.34,
+        min_request_interval: Optional[float] = None,
         contact_email: Optional[str] = None,
     ):
         self.base_url = base_url.rstrip("/")
@@ -75,8 +76,16 @@ class BaseAPIClient(ABC):
         # rate shared by several of these APIs' own documented limits.
         # Subclasses that already self-throttle more precisely (e.g. with
         # an API-key-aware rate, like pubmed_api.py/semantic_scholar_api.py)
-        # pass min_request_interval=0 to opt out of this redundant layer.
-        self.min_request_interval = min_request_interval
+        # pass min_request_interval=0 to opt out of this redundant layer. Otherwise the
+        # interval and the timeout come from the host's entry in the rate-policy table
+        # (Issue #754); a client that has an `api_key` set before this runs gets the interval
+        # that applies with a key.
+        self.policy = policy_for(self.base_url)
+        self.min_request_interval = (
+            self.policy.interval_for(bool(getattr(self, "api_key", None)))
+            if min_request_interval is None
+            else min_request_interval
+        )
 
     # What a message calls this provider; the class name without "APIClient" when unset.
     provider_name: str = ""
@@ -172,7 +181,7 @@ class BaseAPIClient(ABC):
         provider = type(self).__name__
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
             self._apply_rate_limit()
-            response = self.session.get(url, params=params, timeout=10)
+            response = self.session.get(url, params=params, timeout=self.policy.timeout)
             if response.status_code != 429:
                 break
             requested = retry_after_seconds(response)

@@ -16,6 +16,28 @@ When a provider answers `429 Too Many Requests`, the metadata clients wait what 
 
 **OpenAlex:** its [pricing page](https://help.openalex.org/access/pricing) says a free account gets an API key with a daily usage allowance (it resets at midnight UTC), and no longer mentions the `mailto` polite pool. It doesn't say whether unkeyed requests still work, so heavy enrichment or snowballing may hit the limit without a key. Set `openalex_api_key` in `config.toml` or the `OPENALEX_API_KEY` environment variable; it's sent as `api_key=` on every OpenAlex request and masked in logs.
 
+### Request rates
+
+Each client paces its requests to the host and uses the timeout below. The table is the one the code reads (`src/zotero_cli/core/utils/rate_policies.py`); a test keeps the two equal. Where the source says "project default", no per-second limit was found and the client keeps to about 3 requests a second. The pacing is per process, not per machine.
+
+| Host | Seconds between requests | With an API key | Allowance | Timeout (s) | Source |
+| :--- | ---: | ---: | :--- | ---: | :--- |
+| `api.archives-ouvertes.fr` | 0.34 |  |  | 10 | https://api.archives-ouvertes.fr/docs ; no limit per second found; the project default of about 3 requests/s |
+| `api.core.ac.uk` | 0.34 |  | 3,000 requests a month with a free key | 10 | https://core.ac.uk/services/api ; no limit per second found; the project default of about 3 requests/s |
+| `api.crossref.org` | 0.34 |  |  | 10 | https://api.crossref.org/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.ies.ed.gov` | 0.34 |  |  | 10 | https://eric.ed.gov/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.openalex.org` | 0.34 |  | a daily usage allowance (resets at midnight UTC) | 10 | https://docs.openalex.org/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.semanticscholar.org` | 1.1 |  |  | 10 | https://api.semanticscholar.org/api-docs/ (1 request/s with a key) |
+| `api.unpaywall.org` | 0.34 |  | 100,000 requests a day | 10 | https://unpaywall.org/products/api ; no limit per second found; the project default of about 3 requests/s |
+| `api.zbmath.org` | 0.34 |  |  | 10 | https://zbmath.org/ ; no limit per second found; the project default of about 3 requests/s |
+| `bdtd.ibict.br` | 0.34 |  |  | 10 | https://bdtd.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
+| `dblp.org` | 0.34 |  |  | 10 | https://dblp.org/faq/ ; no limit per second found; the project default of about 3 requests/s |
+| `doaj.org` | 0.34 |  |  | 10 | https://doaj.org/api/ ; no limit per second found; the project default of about 3 requests/s |
+| `eutils.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
+| `export.arxiv.org` | 3 |  |  | 10 | https://info.arxiv.org/help/api/tou.html (one request every 3 seconds) |
+| `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/api/ ; no limit per second found; the project default of about 3 requests/s |
+| `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
+
 ## Providers
 
 | Provider | Used for | Endpoint | Terms / API documentation |

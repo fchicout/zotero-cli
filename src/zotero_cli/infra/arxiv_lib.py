@@ -6,6 +6,7 @@ import arxiv
 from zotero_cli.core.exceptions import Unavailable
 from zotero_cli.core.interfaces import ArxivGateway
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.utils.rate_policies import policy_for
 
 DOI_REGEX = r"10\.\d{4,9}/[-._;()/:a-zA-Z0-9]+"
 
@@ -13,7 +14,7 @@ DOI_REGEX = r"10\.\d{4,9}/[-._;()/:a-zA-Z0-9]+"
 # `delay_seconds` between requests and retries a failed one `num_retries` times, so a
 # service that is rejecting us (HTTP 429) costs a few seconds, not minutes of hammering
 # it (it used to be ten retries five seconds apart).
-ARXIV_DELAY_SECONDS = 3.0
+ARXIV_DELAY_SECONDS = policy_for("export.arxiv.org").interval
 ARXIV_RETRIES = 2
 
 

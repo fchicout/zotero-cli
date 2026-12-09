@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+### ✨ Added
+- **One table of per-host rate policies (#754):** the interval between requests (and the one that applies with an API key), the allowance that runs out, the timeout and the source of each number are in `core/utils/rate_policies.py` and listed in `docs/DATA_SOURCES.md`. The clients and the arXiv gateway read it, and a test fails when a client talks to a host with no entry. Behaviour is unchanged: the values are the ones the clients already used.
+
 ### 🐛 Fixed
 - **A failed `count()` or `search()` no longer looks like "no results" (#750):** on CORE, DOAJ, Semantic Scholar, OpenAlex (search) and BDTD (search), a refused or failed request logged an error and returned `0` or an empty search, so a statistic built on it was silently wrong. These calls now raise `Unavailable` (exit 5), or `RateLimited` for HTTP 429, with a message that names the provider and says what to do. This is a behaviour change for code that relied on the `0`.
 
