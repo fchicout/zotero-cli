@@ -204,3 +204,59 @@ def test_a_429_while_counting_is_a_clear_unavailable_error(MockClient):
 
     with pytest.raises(Unavailable, match="rate limiting"):
         gateway.count("anything")
+
+
+class _FakeFeed:
+    class header:  # noqa: N801 - mirrors the library's feed object
+        total_results = 4321
+
+    results: list = []
+
+
+class _FakeArxivClient:
+    def __init__(self, failure=None):
+        self.failure = failure
+        self.calls = []
+
+    def _format_url(self, search, offset, page_size):
+        self.calls.append(("url", search.max_results, offset, page_size))
+        return "https://export.arxiv.org/api/query?x"
+
+    def _parse_feed(self, url, first_page=False):
+        self.calls.append(("feed", url, first_page))
+        if self.failure:
+            raise self.failure
+        return _FakeFeed
+
+
+def _result(title):
+    return arxiv.Result(
+        entry_id=f"http://arxiv.org/abs/2101.0000{len(title)}v1",
+        title=title,
+        summary="s",
+        authors=[arxiv.Result.Author("Ann")],
+    )
+
+
+def test_search_page_is_one_request_with_the_total_and_the_papers(monkeypatch):
+    from zotero_cli.infra import arxiv_lib
+
+    fake = _FakeArxivClient()
+    monkeypatch.setattr(arxiv_lib, "_client", lambda: fake)
+    monkeypatch.setattr(_FakeFeed, "results", [_result("One"), _result("Three")])
+
+    total, papers = ArxivLibGateway().search_page("agile", max_results=2)
+
+    assert total == 4321
+    assert [p.title for p in papers] == ["One", "Three"]
+    assert [call[0] for call in fake.calls] == ["url", "feed"]
+    assert fake.calls[0][1:] == (2, 0, 2)
+
+
+def test_a_429_while_fetching_a_page_is_a_clear_unavailable_error(monkeypatch):
+    from zotero_cli.infra import arxiv_lib
+
+    monkeypatch.setattr(arxiv_lib, "_client", lambda: _FakeArxivClient(_http_error(429)))
+
+    with pytest.raises(Unavailable, match="rate limiting"):
+        ArxivLibGateway().search_page("agile")

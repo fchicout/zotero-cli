@@ -1,21 +1,19 @@
 import logging
 import os
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
 from zotero_cli.core.interfaces import (
-    CountableMetadataProvider,
     MetadataProvider,
-    SearchableMetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
+from zotero_cli.infra.base_api_client import is_not_found
+from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
 
 # Semantic Scholar's max results per page for /paper/search
-_MAX_PER_PAGE = 100
 
 _SEARCH_FIELDS = (
     "title,abstract,authors,year,venue,externalIds,url,references.externalIds,openAccessPdf"
@@ -48,9 +46,7 @@ def _report_failure(error: Exception, doing: str, has_key: bool) -> None:
     )
 
 
-class SemanticScholarAPIClient(
-    BaseAPIClient, MetadataProvider, SearchableMetadataProvider, CountableMetadataProvider
-):
+class SemanticScholarAPIClient(PagedSearchClient, MetadataProvider):
     provider_name = "Semantic Scholar"
 
     def __init__(self, api_key: Optional[str] = None):
@@ -90,72 +86,17 @@ class SemanticScholarAPIClient(
             self._report(e, f"fetching metadata for {identifier}")
             return None
 
-    def search(
-        self,
-        query: str,
-        max_results: int = 100,
-        sort_by: str = "relevance",
-        sort_order: str = "descending",
-    ) -> Iterator[ResearchPaper]:
-        """
-        Free-text/topic search via GET /graph/v1/paper/search?query=<query>
-        (Issue #179). No API key required (one is still respected if
-        configured, same as get_paper_metadata). sort_by/sort_order are
-        accepted for interface parity with ArxivGateway.search but not
-        honored - the basic search endpoint only offers relevance ordering,
-        with no override (Semantic Scholar's bulk-search endpoint supports
-        sorting but is a different API shape, out of scope here).
-        """
-        offset = 0
-        fetched = 0
-        total: Optional[int] = None
+    def _page_request(
+        self, query: str, offset: int, limit: int, count_only: bool = False
+    ) -> Tuple[str, Dict[str, Any]]:
+        fields = "title" if count_only else _SEARCH_FIELDS
+        return "search", {"query": query, "fields": fields, "limit": limit, "offset": offset}
 
-        while fetched < max_results and (total is None or offset < total):
-            page_limit = min(_MAX_PER_PAGE, max_results - fetched)
+    def _total(self, data: Dict[str, Any]) -> int:
+        return int(data.get("total") or 0)
 
-            try:
-                response = self._get(
-                    endpoint="search",
-                    params={
-                        "query": query,
-                        "fields": _SEARCH_FIELDS,
-                        "limit": page_limit,
-                        "offset": offset,
-                    },
-                )
-                data: Dict[str, Any] = response.json()
-            except REQUEST_ERRORS as error:
-                raise self._failure(error, f"searching for {query!r}") from error
-
-            total = data.get("total", 0)
-            papers = data.get("data", [])
-            if not papers:
-                return
-
-            for item in papers:
-                yield self._map_to_research_paper(item)
-                fetched += 1
-                if fetched >= max_results:
-                    return
-
-            offset += len(papers)
-
-    def count(self, query: str) -> int:
-        """
-        Returns the total result count for a query without fetching full
-        paper records (Issue #190) - requests a single-item page and reads
-        the same `total` field search() already paginates against, instead
-        of materializing/discarding results just to count them.
-        """
-        try:
-            response = self._get(
-                endpoint="search",
-                params={"query": query, "limit": 1, "fields": "title"},
-            )
-            data: Dict[str, Any] = response.json()
-        except REQUEST_ERRORS as error:
-            raise self._failure(error, f"counting results for {query!r}") from error
-        return int(data.get("total", 0))
+    def _records(self, data: Dict[str, Any]) -> List[Any]:
+        return list(data.get("data") or [])
 
     def _report(self, error: Exception, doing: str) -> None:
         _report_failure(error, doing, has_key=bool(self.api_key))
