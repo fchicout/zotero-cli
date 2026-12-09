@@ -141,7 +141,7 @@ def test_doaj_dialect():
     assert client.build_query(TWO_ANYWHERE) == "agile OR scrum"
 
 
-@pytest.mark.parametrize("factory", [CoreAPIClient, OpenAlexAPIClient, BDTDAPIClient])
+@pytest.mark.parametrize("factory", [CoreAPIClient, BDTDAPIClient])
 def test_a_source_without_field_syntax_searches_everywhere_and_says_so(factory):
     client = factory()
 
@@ -152,6 +152,16 @@ def test_a_source_without_field_syntax_searches_everywhere_and_says_so(factory):
     )
     with pytest.raises(Unsupported, match="title_and_abstract|cannot limit"):
         client.build_query(TWO)
+
+
+def test_openalex_limits_to_title_and_abstract_with_a_filter():
+    client = OpenAlexAPIClient()
+
+    assert client.build_query(TWO) == "title_and_abstract.search:agile OR scrum"
+    assert client.build_query(QuerySpec(("machine learning", "agile"), match=MATCH_ALL)) == (
+        'title_and_abstract.search:"machine learning" AND agile'
+    )
+    assert client.build_query(TWO_ANYWHERE) == "agile OR scrum"
 
 
 def test_semantic_scholar_can_only_be_asked_one_term():

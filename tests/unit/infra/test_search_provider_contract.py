@@ -17,6 +17,7 @@ from zotero_cli.core.interfaces import (
 from zotero_cli.infra.bdtd_api import BDTDAPIClient
 from zotero_cli.infra.eric_api import ERICAPIClient
 from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
+from zotero_cli.infra.openalex_api import OpenAlexAPIClient
 from zotero_cli.infra.vufind_repositories import LaReferenciaAPIClient, OasisBRAPIClient
 from zotero_cli.infra.zbmath_api import ZBMathAPIClient
 
@@ -60,12 +61,27 @@ def _vufind_offset(params: Dict[str, Any]) -> int:
     return (int(params["page"]) - 1) * int(params["limit"])
 
 
+def _openalex(total: int, ids: List[int]) -> Dict[str, Any]:
+    return {
+        "meta": {"count": total},
+        "results": [
+            {"id": f"https://openalex.org/W{i}", "display_name": f"paper {i}"} for i in ids
+        ],
+    }
+
+
 # name -> (client class, answer builder, the request parameter that carries the page size, and
 # how to read the offset of the first record asked for from the request's parameters)
 PROVIDERS: Dict[str, Any] = {
     "BDTD": (BDTDAPIClient, _vufind, "limit", _vufind_offset),
     "OASIS.BR": (OasisBRAPIClient, _vufind, "limit", _vufind_offset),
     "La Referencia": (LaReferenciaAPIClient, _vufind, "limit", _vufind_offset),
+    "OpenAlex": (
+        OpenAlexAPIClient,
+        _openalex,
+        "per-page",
+        lambda p: (int(p["page"]) - 1) * int(p["per-page"]),
+    ),
     "ERIC": (ERICAPIClient, _eric, "rows", lambda p: int(p["start"])),
     "zbMATH Open": (
         ZBMathAPIClient,

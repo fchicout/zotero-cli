@@ -3,7 +3,7 @@
 is a description of its request and its answer, not another copy of the paging loop."""
 
 from abc import abstractmethod
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from zotero_cli.core.interfaces import (
     CountableMetadataProvider,
@@ -43,10 +43,21 @@ class PagedSearchClient(
         """A search result as a paper; by default the same as any record."""
         return self._map_to_research_paper(record)
 
+    def _search_extras(self, sort_by: str, sort_order: str) -> Dict[str, Any]:
+        """Extra request parameters for a `search` (a provider that can sort adds them)."""
+        return {}
+
     def _fetch_page(
-        self, query: str, offset: int, limit: int, doing: str, count_only: bool = False
+        self,
+        query: str,
+        offset: int,
+        limit: int,
+        doing: str,
+        count_only: bool = False,
+        extras: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         endpoint, params = self._page_request(query, offset, limit, count_only)
+        params = {**params, **(extras or {})}
         try:
             data = self._get(endpoint=endpoint, params=params).json()
             if not isinstance(data, dict):
@@ -77,9 +88,10 @@ class PagedSearchClient(
         """Pages through the matches. `sort_by` and `sort_order` are accepted for parity with
         the other sources and not honoured: the provider's relevance order is used."""
         limit = max(1, min(max_results, self.max_per_page))
+        extras = self._search_extras(sort_by, sort_order)
         offset = fetched = 0
         while fetched < max_results:
-            data = self._fetch_page(query, offset, limit, "searching for")
+            data = self._fetch_page(query, offset, limit, "searching for", extras=extras)
             records = self._records(data)
             if not records:
                 return

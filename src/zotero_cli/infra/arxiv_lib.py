@@ -3,7 +3,7 @@ from typing import Iterator, List, Tuple
 
 import arxiv
 
-from zotero_cli.core.exceptions import Unavailable
+from zotero_cli.core.exceptions import RateLimited, Unavailable
 from zotero_cli.core.interfaces import ArxivGateway, CountedSearchProvider
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
@@ -13,6 +13,7 @@ from zotero_cli.core.query_spec import (
     combine,
     quote,
 )
+from zotero_cli.core.utils.host_throttle import HOST_THROTTLE
 from zotero_cli.core.utils.rate_policies import policy_for
 
 DOI_REGEX = r"10\.\d{4,9}/[-._;()/:a-zA-Z0-9]+"
@@ -25,7 +26,19 @@ ARXIV_DELAY_SECONDS = policy_for("export.arxiv.org").interval
 ARXIV_RETRIES = 2
 
 
+_ARXIV_HOST = "export.arxiv.org"
+
+
+def _wait_for_turn() -> None:
+    """Every call builds its own `arxiv.Client`, which spaces only the requests of that client:
+    a loop of `count()` calls went out as fast as arXiv answered, against its "one request every
+    three seconds". The calls of one process now share the host throttle (Issue #753)."""
+    HOST_THROTTLE.wait(_ARXIV_HOST, ARXIV_DELAY_SECONDS)
+
+
 def _client() -> arxiv.Client:
+    """A client for one call, made when the call's turn comes."""
+    _wait_for_turn()
     return arxiv.Client(num_retries=ARXIV_RETRIES, delay_seconds=ARXIV_DELAY_SECONDS)
 
 
@@ -33,7 +46,7 @@ def _unavailable(error: arxiv.HTTPError) -> Unavailable:
     """A failed arXiv request as the CLI's own error (exit 5) with a message that says what
     to do, instead of the library's traceback."""
     if error.status == 429:
-        return Unavailable(
+        return RateLimited(
             "arXiv is rate limiting requests from this address (HTTP 429). Wait a while "
             "(often an hour) and try again; the API allows one request every 3 seconds."
         )

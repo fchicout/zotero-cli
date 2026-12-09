@@ -51,7 +51,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | Source | Limits to | `agile` or `scrum` |
 | :--- | :--- | :--- |
 | arXiv | title and abstract | `(ti:agile OR abs:agile) OR (ti:scrum OR abs:scrum)` |
-| OpenAlex | anywhere only | `agile OR scrum` |
+| OpenAlex | title and abstract | `title_and_abstract.search:agile OR scrum` |
 | PubMed | title and abstract | `agile[tiab] OR scrum[tiab]` |
 | Europe PMC | title and abstract | `(TITLE:agile OR ABSTRACT:agile) OR (TITLE:scrum OR ABSTRACT:scrum)` |
 | ERIC | title and abstract | `(title:agile OR description:agile) OR (title:scrum OR description:scrum)` |
