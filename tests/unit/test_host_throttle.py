@@ -236,9 +236,14 @@ def test_two_processes_do_not_share_a_slot(tmp_path) -> None:
         "import sys, time\n"
         "from pathlib import Path\n"
         "from zotero_cli.core.utils.host_throttle import FileBackend\n"
-        "backend = FileBackend(Path(sys.argv[1]))\n"
+        "seen = []\n"
+        "def clock():\n"
+        "    seen.append(time.time())\n"
+        "    return seen[-1]\n"
+        "backend = FileBackend(Path(sys.argv[1]), clock=clock)\n"
         "for _ in range(15):\n"
-        "    print(time.time() + backend.reserve('export.arxiv.org', 0.5), flush=True)\n"
+        "    delay = backend.reserve('export.arxiv.org', 0.5)\n"
+        "    print(seen[-1] + delay, flush=True)\n"
     )
     processes = [
         subprocess.Popen(
@@ -252,7 +257,8 @@ def test_two_processes_do_not_share_a_slot(tmp_path) -> None:
 
     assert len(slots) == 30
     gaps = [b - a for a, b in zip(slots, slots[1:])]
-    assert min(gaps) >= 0.5 - 0.02  # clock reads differ by microseconds, not by the interval
+    # each slot is the very `now` its reservation used, plus its delay: no clock skew to allow for
+    assert min(gaps) >= 0.5 - 1e-6
 
 
 # choosing it
