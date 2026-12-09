@@ -5,18 +5,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Optional
 
 import requests
-from tenacity import (
-    before_sleep_log,
-    retry,
-    retry_if_exception_type,
-    stop_after_attempt,
-    wait_exponential,
-)
 
 from zotero_cli.core.exceptions import QuotaExhausted, RateLimited, Unavailable
 from zotero_cli.core.models import ProviderUsage, ResearchPaper
 from zotero_cli.core.utils.host_throttle import HOST_THROTTLE, host_of
-from zotero_cli.core.utils.rate_policies import policy_for
+from zotero_cli.core.utils.rate_policies import RatePolicy, policy_for
 from zotero_cli.core.utils.retry_after import parse_retry_after
 from zotero_cli.core.utils.user_agent import user_agent
 
@@ -36,6 +29,69 @@ REQUEST_ERRORS = (requests.exceptions.RequestException, ValueError)
 MAX_RATE_LIMIT_RETRIES = 2
 MAX_RATE_LIMIT_WAIT = 30.0
 _DEFAULT_RATE_LIMIT_WAIT = 5.0
+
+# Connection errors and timeouts are tried this many times, waiting 2 s and then 4 s between.
+MAX_CONNECTION_ATTEMPTS = 3
+_CONNECTION_RETRY_WAITS = (2.0, 4.0)
+_CONNECTION_ERRORS = (
+    requests.exceptions.ConnectionError,
+    requests.exceptions.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
+
+
+class _Budget:
+    """The time and the requests one call has used, and the deadline it must keep (#757)."""
+
+    def __init__(self, deadline: Optional[float]):
+        self.deadline = deadline
+        self.started = time.monotonic()
+        self.attempts = 0
+
+    def elapsed(self) -> float:
+        return time.monotonic() - self.started
+
+    def remaining(self) -> Optional[float]:
+        return None if self.deadline is None else self.deadline - self.elapsed()
+
+    def allows(self, wait: float) -> bool:
+        """Whether waiting `wait` seconds and trying again still fits the deadline."""
+        left = self.remaining()
+        return left is None or wait < left
+
+    def timeout(self, policy: RatePolicy) -> float:
+        """The request timeout: the host's, and never more than the deadline has left."""
+        left = self.remaining()
+        return policy.timeout if left is None else max(min(policy.timeout, left), 0.1)
+
+    def exceeded(self, provider: str) -> Unavailable:
+        return Unavailable(
+            f"{provider} did not answer within {self.deadline:g} s{self.effort()}; try again later."
+        )
+
+    def check(self, provider: str) -> None:
+        left = self.remaining()
+        if left is not None and left <= 0:
+            raise self.exceeded(provider)
+
+    def effort(self) -> str:
+        n = self.attempts
+        return f" (after {n} attempt{'s' if n != 1 else ''}, {self.elapsed():.0f} s)"
+
+
+def _effort(error: Exception) -> str:
+    """ " (after 3 attempts, 72 s)" for a failure that took more than one request, else "" """
+    attempts = getattr(error, "attempts", 0)
+    if attempts < 2:
+        return ""
+    return f" (after {attempts} attempts, {getattr(error, 'elapsed', 0.0):.0f} s)"
+
+
+def _note_effort(error: Exception, budget: "_Budget") -> None:
+    """Records on a final failure how many requests it took and for how long, so that the
+    message a caller builds can say so ("after 3 attempts, 72 s")."""
+    error.attempts = budget.attempts  # type: ignore[attr-defined]
+    error.elapsed = budget.elapsed()  # type: ignore[attr-defined]
 
 
 def retry_after_seconds(response: requests.Response) -> Optional[float]:
@@ -91,6 +147,11 @@ class BaseAPIClient(ABC):
     # What a message calls this provider; the class name without "APIClient" when unset.
     provider_name: str = ""
 
+    # Seconds one call may take in all, waits and retries included; None is no limit. A client
+    # sets `deadline`; `default_deadline` covers every client that sets none (Issue #757).
+    default_deadline: Optional[float] = None
+    deadline: Optional[float] = None
+
     def _provider_label(self) -> str:
         return self.provider_name or type(self).__name__.removesuffix("APIClient")
 
@@ -112,12 +173,17 @@ class BaseAPIClient(ABC):
             return Unavailable(
                 f"{name} refused the request (HTTP {status}) while {doing}. {advice}"
             )
+        effort = _effort(error)
         if status is not None:
-            return Unavailable(f"{name} answered HTTP {status} while {doing}; try again later.")
+            return Unavailable(
+                f"{name} answered HTTP {status} while {doing}{effort}; try again later."
+            )
         if isinstance(error, requests.exceptions.Timeout):
-            return Unavailable(f"{name} did not answer in time while {doing}; try again later.")
+            return Unavailable(
+                f"{name} did not answer in time while {doing}{effort}; try again later."
+            )
         if isinstance(error, requests.exceptions.ConnectionError):
-            return Unavailable(f"{name} could not be reached while {doing}.")
+            return Unavailable(f"{name} could not be reached while {doing}{effort}.")
         return Unavailable(f"{name} sent an answer that could not be read while {doing}.")
 
     def _rate_limit_error(
@@ -184,6 +250,7 @@ class BaseAPIClient(ABC):
         self,
         endpoint: str = "",
         params: Optional[Dict[str, Any]] = None,
+        deadline: Optional[float] = None,
     ) -> requests.Response:
         """
         Execute a GET request with built-in retry logic.
@@ -199,33 +266,67 @@ class BaseAPIClient(ABC):
             requests.exceptions.HTTPError: If the status code is 4xx/5xx (except 404 which might be handled by caller).
         """
         url = f"{self.base_url}/{endpoint.lstrip('/')}" if endpoint else self.base_url
-        return self._get_url(url, params)
+        return self._get_url(url, params, deadline=deadline)
 
-    @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=10),
-        retry=retry_if_exception_type(
-            (
-                requests.exceptions.ConnectionError,
-                requests.exceptions.Timeout,
-                requests.exceptions.ChunkedEncodingError,
-            )
-        ),
-        before_sleep=before_sleep_log(logger, logging.WARNING),
-    )
-    def _get_url(self, url: str, params: Optional[Dict[str, Any]] = None) -> requests.Response:
+    def _effective_deadline(self, call_deadline: Optional[float]) -> Optional[float]:
+        """The call's deadline, else the client's, else the class default (Issue #757)."""
+        for candidate in (call_deadline, self.deadline, self.default_deadline):
+            if candidate is not None:
+                return candidate
+        return None
+
+    def _get_url(
+        self, url: str, params: Optional[Dict[str, Any]] = None, deadline: Optional[float] = None
+    ) -> requests.Response:
         """`_get` for a full URL: a provider's second service on another path or host gets the
-        same pacing, connection retries and 429 handling (Issue #713)."""
+        same pacing, connection retries and 429 handling (Issue #713).
+
+        Connection errors and timeouts are tried up to MAX_CONNECTION_ATTEMPTS times. With a
+        `deadline` (seconds; the call's, else the client's, else `default_deadline`) the whole
+        call, waits included, gives up with `Unavailable` rather than pass it, and no single
+        request may take longer than what is left of it (Issue #757)."""
+        budget = _Budget(self._effective_deadline(deadline))
+        for attempt in range(1, MAX_CONNECTION_ATTEMPTS + 1):
+            try:
+                return self._request_with_rate_limit_retries(url, params, budget)
+            except _CONNECTION_ERRORS as error:
+                wait = _CONNECTION_RETRY_WAITS[min(attempt, len(_CONNECTION_RETRY_WAITS)) - 1]
+                if attempt == MAX_CONNECTION_ATTEMPTS:
+                    _note_effort(error, budget)
+                    raise
+                if not budget.allows(wait):
+                    raise budget.exceeded(self._provider_label()) from error
+                logger.warning(
+                    "%s: %s; retrying in %.0fs (attempt %d/%d).",
+                    type(self).__name__,
+                    type(error).__name__,
+                    wait,
+                    attempt,
+                    MAX_CONNECTION_ATTEMPTS,
+                )
+                time.sleep(wait)
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _request_with_rate_limit_retries(
+        self, url: str, params: Optional[Dict[str, Any]], budget: "_Budget"
+    ) -> requests.Response:
         provider = type(self).__name__
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+            budget.check(self._provider_label())
             self._apply_rate_limit()
-            response = self.session.get(url, params=params, timeout=self.policy.timeout)
+            budget.check(self._provider_label())
+            budget.attempts += 1
+            response = self.session.get(url, params=params, timeout=budget.timeout(self.policy))
             self._note_usage(response)
             if response.status_code != 429:
                 break
             requested = retry_after_seconds(response)
             wait = _DEFAULT_RATE_LIMIT_WAIT * (attempt + 1) if requested is None else requested
-            if wait > MAX_RATE_LIMIT_WAIT or attempt == MAX_RATE_LIMIT_RETRIES:
+            if (
+                wait > MAX_RATE_LIMIT_WAIT
+                or attempt == MAX_RATE_LIMIT_RETRIES
+                or not budget.allows(wait)
+            ):
                 logger.warning(
                     "%s: rate limited (HTTP 429), not retrying%s. Its limit or daily quota is "
                     "used up; try again later or configure an API key for this provider.",
@@ -241,5 +342,9 @@ class BaseAPIClient(ABC):
                 MAX_RATE_LIMIT_RETRIES,
             )
             time.sleep(wait)
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except requests.exceptions.HTTPError as error:
+            _note_effort(error, budget)
+            raise
         return response
