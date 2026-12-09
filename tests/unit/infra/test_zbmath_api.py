@@ -1,8 +1,44 @@
-from unittest.mock import MagicMock, patch
+"""zbMATH Open: lookup, search and count (Issue #749). The shared paging checks are in
+test_search_provider_contract; the response shape here is what the live service sends."""
 
 import pytest
 
+from zotero_cli.core.query_spec import FIELDS_ANYWHERE, MATCH_ALL, QuerySpec
 from zotero_cli.infra.zbmath_api import ZBMathAPIClient
+
+
+class _Answer:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def json(self):
+        return self.payload
+
+
+def _document(**overrides):
+    document = {
+        "id": 1929892,
+        "title": {"title": "Empirical findings in agile methods", "subtitle": None},
+        "year": "2002",
+        "identifier": "1020.68771",
+        "zbmath_url": "https://zbmath.org/1929892",
+        "contributors": {
+            "authors": [
+                {"name": "Lindvall, Mikael", "codes": ["lindvall.mikael"]},
+                {"name": "Basili, Vic"},
+            ]
+        },
+        "links": [
+            {"type": "pdf", "identifier": "x", "url": "https://example.org/x.pdf"},
+            {"type": "doi", "identifier": "10.1007/3-540-45672-4_19", "url": "https://doi.org/x"},
+        ],
+        "source": {"source": "Wells, Don (ed.) et al., Extreme programming and Agile methods"},
+        "editorial_contributions": [
+            {"contribution_type": "summary", "text": "The authors report agile findings."}
+        ],
+    }
+    document.update(overrides)
+    return document
 
 
 @pytest.fixture
@@ -10,53 +46,88 @@ def client():
     return ZBMathAPIClient()
 
 
-def test_map_to_research_paper(client):
-    item = {
-        "title": "A Mathematical Paper",
-        "review": "This is an abstract.",
-        "authors": [{"name": "Euler, Leonhard"}, "Gauss, Carl"],
-        "source": "Annals of Math",
-        "year": 1750,
-        "doi": "10.1000/math123",
-        "zbl_id": "123.456",
+def test_a_document_becomes_a_paper(client):
+    paper = client._map_to_research_paper(_document())
+
+    assert paper.title == "Empirical findings in agile methods"
+    assert paper.authors == ["Lindvall, Mikael", "Basili, Vic"]
+    assert (paper.year, paper.doi) == ("2002", "10.1007/3-540-45672-4_19")
+    assert paper.publication.startswith("Wells, Don")
+    assert paper.abstract == "The authors report agile findings."
+    assert paper.url == "https://zbmath.org/1929892"
+
+
+def test_a_review_zbmath_may_not_show_is_no_abstract(client):
+    withheld = {
+        "contribution_type": "summary",
+        "text": "zbMATH Open Web Interface contents unavailable due to conflicting licenses.",
     }
-    paper = client._map_to_research_paper(item)
-    assert paper.title == "A Mathematical Paper"
-    assert paper.abstract == "This is an abstract."
-    assert paper.authors == ["Euler, Leonhard", "Gauss, Carl"]
-    assert paper.publication == "Annals of Math"
-    assert paper.year == "1750"
-    assert paper.doi == "10.1000/math123"
-    assert "zbmath.org" in paper.url
+
+    paper = client._map_to_research_paper(_document(editorial_contributions=[withheld]))
+
+    assert paper.abstract == ""
 
 
-def test_get_paper_metadata_doi(client):
-    mock_response = MagicMock()
-    mock_response.json.return_value = {"results": [{"title": "Paper by DOI", "doi": "10.1/1"}]}
+def test_a_sparse_document_does_not_fail(client):
+    paper = client._map_to_research_paper({"id": 7})
 
-    with patch.object(client, "_get", return_value=mock_response):
-        paper = client.get_paper_metadata("10.1/1")
-        assert paper.title == "Paper by DOI"
-        # Check if query was formatted correctly
-        args, kwargs = client._get.call_args
-        assert "doi:10.1/1" in kwargs["params"]["q"]
+    assert (paper.title, paper.authors, paper.doi, paper.year) == ("", [], None, None)
+    assert paper.url == "https://zbmath.org/7"
 
 
-def test_get_paper_metadata_zbl(client):
-    mock_response = MagicMock()
-    mock_response.json.return_value = {"results": [{"title": "Paper by Zbl", "zbl_id": "123.456"}]}
+def test_the_search_is_asked_with_a_page_number_from_zero(client, monkeypatch):
+    seen = []
 
-    with patch.object(client, "_get", return_value=mock_response):
-        paper = client.get_paper_metadata("123.456")
-        assert paper.title == "Paper by Zbl"
-        args, kwargs = client._get.call_args
-        assert "an:123.456" in kwargs["params"]["q"]
+    def get(endpoint="", params=None, deadline=None):
+        seen.append((endpoint, params))
+        return _Answer({"status": {"nr_total_results": 396}, "result": [_document()]})
+
+    monkeypatch.setattr(client, "_get", get)
+
+    assert client.count("(ti:agile | ab:agile)") == 396
+    assert seen == [
+        (
+            "document/_search",
+            {"search_string": "(ti:agile | ab:agile)", "page": 0, "results_per_page": 1},
+        )
+    ]
 
 
-def test_get_paper_metadata_not_found(client):
-    mock_response = MagicMock()
-    mock_response.json.return_value = {"results": []}
+@pytest.mark.parametrize(
+    ("identifier", "query"),
+    [("10.1007/3-540-45672-4_19", "doi:10.1007/3-540-45672-4_19"), ("1020.68771", "an:1020.68771")],
+)
+def test_a_lookup_is_a_one_record_search(client, monkeypatch, identifier, query):
+    seen = []
 
-    with patch.object(client, "_get", return_value=mock_response):
-        paper = client.get_paper_metadata("none")
-        assert paper is None
+    def get(endpoint="", params=None, deadline=None):
+        seen.append(params)
+        return _Answer({"status": {"nr_total_results": 1}, "result": [_document()]})
+
+    monkeypatch.setattr(client, "_get", get)
+
+    paper = client.get_paper_metadata(identifier)
+
+    assert paper is not None
+    assert paper.title == "Empirical findings in agile methods"
+    assert seen[0]["search_string"] == query
+    assert seen[0]["results_per_page"] == 1
+
+
+def test_a_lookup_that_finds_nothing_or_is_no_identifier_is_none(client, monkeypatch):
+    monkeypatch.setattr(
+        client, "_get", lambda **kw: _Answer({"status": {"nr_total_results": 0}, "result": []})
+    )
+
+    assert client.get_paper_metadata("10.1/none") is None
+    assert client.get_paper_metadata("not an identifier") is None
+
+
+def test_the_dialect_uses_pipes_and_ampersands(client):
+    assert client.build_query(QuerySpec(("agile", "scrum"))) == (
+        "(ti:agile | ab:agile) | (ti:scrum | ab:scrum)"
+    )
+    assert client.build_query(QuerySpec(("a", "b"), match=MATCH_ALL)) == (
+        "(ti:a | ab:a) & (ti:b | ab:b)"
+    )
+    assert client.build_query(QuerySpec(("a", "b"), fields=FIELDS_ANYWHERE)) == "a | b"

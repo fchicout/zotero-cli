@@ -1,6 +1,7 @@
 """Issue #754: one table of per-host rate policies, used by the clients and shown in the docs."""
 
 import importlib
+import inspect
 import pkgutil
 from pathlib import Path
 
@@ -25,7 +26,14 @@ def _client_classes():
         cls = pending.pop()
         found.append(cls)
         pending.extend(cls.__subclasses__())
-    return [cls for cls in found if cls.__module__.startswith("zotero_cli.infra.")]
+    # A client that others extend is a base (it has no address of its own).
+    return [
+        cls
+        for cls in found
+        if cls.__module__.startswith("zotero_cli.infra.")
+        and not inspect.isabstract(cls)
+        and not cls.__subclasses__()
+    ]
 
 
 def test_every_client_talks_to_a_host_that_has_an_entry():

@@ -359,7 +359,7 @@ def test_every_metadata_client_builds_on_the_shared_base():
         for node in ast.walk(_tree(path)):
             if isinstance(node, ast.ClassDef) and node.name.endswith("APIClient"):
                 bases = {b.id for b in node.bases if isinstance(b, ast.Name)}
-                if "BaseAPIClient" not in bases:
+                if not bases & {"BaseAPIClient", "PagedSearchClient", "VuFindClient"}:
                     outside.append(f"{_rel(path)}: {node.name}")
     assert outside == [], "subclass BaseAPIClient (infra/base_api_client.py) for pacing and retries"
 

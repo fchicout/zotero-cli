@@ -1,13 +1,26 @@
 import logging
 import re
-from typing import Dict, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import requests
 
-from zotero_cli.core.interfaces import MetadataProvider
+from zotero_cli.core.exceptions import Unavailable
+from zotero_cli.core.interfaces import (
+    CountableMetadataProvider,
+    CountedSearchProvider,
+    MetadataProvider,
+    SearchableMetadataProvider,
+)
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.query_spec import (
+    FIELDS_ANYWHERE,
+    FIELDS_TITLE_ABSTRACT,
+    QuerySpec,
+    combine,
+    quote,
+)
 from zotero_cli.core.utils.normalization import is_valid_doi, normalize_doi
-from zotero_cli.infra.base_api_client import BaseAPIClient, is_not_found
+from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +28,19 @@ _PMID_RE = re.compile(r"^\d{1,9}$")
 _PMCID_RE = re.compile(r"^pmc\d+$", re.IGNORECASE)
 
 
-class PubMedAPIClient(BaseAPIClient, MetadataProvider):
+# PubMed lists this many records in one search request and fetches them in one more.
+_PAGE_SIZE = 100
+
+
+class PubMedAPIClient(
+    BaseAPIClient,
+    MetadataProvider,
+    SearchableMetadataProvider,
+    CountableMetadataProvider,
+    CountedSearchProvider,
+):
+    query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+
     def __init__(self, api_key: Optional[str] = None, contact_email: Optional[str] = None):
         # NCBI E-utils base URL
         base_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -115,6 +140,98 @@ class PubMedAPIClient(BaseAPIClient, MetadataProvider):
             logger.exception(f"PubMedAPIClient: Error converting PMCID {pmcid} to PMID")
             return None
 
+    def build_query(self, spec: QuerySpec) -> str:
+        """PubMed's dialect: `term[tiab]` limits a term to the title and abstract (Issue #742)."""
+
+        def term_expression(term: str) -> str:
+            word = quote(term)
+            return f"{word}[tiab]" if spec.fields == FIELDS_TITLE_ABSTRACT else word
+
+        return combine(spec, term_expression)
+
+    def count(self, query: str) -> int:
+        """The number of matching records, from a search that asks for none of them."""
+        return self._esearch(query, retmax=0, retstart=0, doing="counting results for")[0]
+
+    def search_page(self, query: str, max_results: int = 10) -> Tuple[int, List[ResearchPaper]]:
+        """The total and the first records: one search that returns the count and the PMIDs,
+        then one fetch of those PMIDs."""
+        total, pmids = self._esearch(
+            query, retmax=min(max(max_results, 0), _PAGE_SIZE), retstart=0, doing="searching for"
+        )
+        return total, self._fetch_records(pmids[:max_results], query)
+
+    def search(
+        self,
+        query: str,
+        max_results: int = 100,
+        sort_by: str = "relevance",
+        sort_order: str = "descending",
+    ) -> Iterator[ResearchPaper]:
+        """Pages through the matches, a search and a fetch per page. `sort_by` and `sort_order`
+        are not honoured: PubMed's own order is used."""
+        offset = fetched = 0
+        while fetched < max_results:
+            total, pmids = self._esearch(
+                query,
+                retmax=min(_PAGE_SIZE, max_results - fetched),
+                retstart=offset,
+                doing="searching for",
+            )
+            if not pmids:
+                return
+            for paper in self._fetch_records(pmids, query):
+                yield paper
+                fetched += 1
+            offset += len(pmids)
+            if offset >= total:
+                return
+
+    def _esearch(self, query: str, retmax: int, retstart: int, doing: str) -> Tuple[int, List[str]]:
+        """(total matches, the PMIDs asked for). A refused or unreadable request, or a query
+        PubMed rejects, raises: it is never a count of 0."""
+        params = {
+            "db": "pubmed",
+            "term": query,
+            "retmax": retmax,
+            "retstart": retstart,
+            "retmode": "json",
+            **self._ncbi_params(),
+        }
+        try:
+            result = self._get(endpoint="esearch.fcgi", params=params).json()["esearchresult"]
+            if "ERROR" in result:
+                raise Unavailable(f"PubMed could not run {query!r}: {result['ERROR']}")
+            return int(result["count"]), [str(pmid) for pmid in result.get("idlist", [])]
+        except REQUEST_ERRORS + (KeyError, TypeError) as error:
+            raise self._failure(error, f"{doing} {query!r}") from error
+
+    def _fetch_records(self, pmids: List[str], query: str) -> List[ResearchPaper]:
+        """The records of `pmids` in one fetch, in the order given."""
+        if not pmids:
+            return []
+        params = {"db": "pubmed", "id": ",".join(pmids), "retmode": "xml", **self._ncbi_params()}
+        try:
+            text = self._get(endpoint="efetch.fcgi", params=params).text
+            by_pmid = self._parse_pubmed_articles(text)
+        except REQUEST_ERRORS + (ValueError, ImportError) as error:
+            raise self._failure(error, f"fetching the records for {query!r}") from error
+        return [by_pmid[pmid] for pmid in pmids if pmid in by_pmid]
+
+    def _parse_pubmed_articles(self, xml_content: str) -> Dict[str, ResearchPaper]:
+        import defusedxml.ElementTree as DET
+
+        try:
+            root = DET.fromstring(xml_content)
+        except DET.ParseError as error:
+            raise ValueError("PubMed's answer is not valid XML") from error
+        papers: Dict[str, ResearchPaper] = {}
+        for article in root.findall(".//PubmedArticle"):
+            pmid = article.findtext(".//PMID")
+            if pmid:
+                papers[pmid] = self._paper_from_article(article)
+        return papers
+
     def _parse_pubmed_xml(self, xml_content: str) -> Optional[ResearchPaper]:
         import defusedxml.ElementTree as DET
 
@@ -122,7 +239,9 @@ class PubMedAPIClient(BaseAPIClient, MetadataProvider):
         article = root.find(".//PubmedArticle")
         if article is None:
             return None
+        return self._paper_from_article(article)
 
+    def _paper_from_article(self, article: Any) -> ResearchPaper:
         # Title
         title_node = article.find(".//ArticleTitle")
         title = "".join(title_node.itertext()) if title_node is not None else ""

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from zotero_cli.infra.dblp_api import DBLPAPIClient
     from zotero_cli.infra.doaj_api import DOAJAPIClient
     from zotero_cli.infra.eric_api import ERICAPIClient
+    from zotero_cli.infra.europepmc_api import EuropePMCAPIClient
     from zotero_cli.infra.hal_api import HALAPIClient
     from zotero_cli.infra.ieee_csv_lib import IeeeCsvLibGateway
     from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from zotero_cli.infra.ris_lib import RisLibGateway
     from zotero_cli.infra.semantic_scholar_api import SemanticScholarAPIClient
     from zotero_cli.infra.springer_csv_lib import SpringerCsvLibGateway
+    from zotero_cli.infra.vufind_repositories import LaReferenciaAPIClient, OasisBRAPIClient
     from zotero_cli.infra.zbmath_api import ZBMathAPIClient
 
 
@@ -107,6 +109,24 @@ class MetadataClientFactory:
         from zotero_cli.infra.core_api import CoreAPIClient
 
         return CoreAPIClient(api_key=config.core_api_key)
+
+    @staticmethod
+    def get_oasisbr_client() -> "OasisBRAPIClient":
+        from zotero_cli.infra.vufind_repositories import OasisBRAPIClient
+
+        return OasisBRAPIClient()
+
+    @staticmethod
+    def get_lareferencia_client() -> "LaReferenciaAPIClient":
+        from zotero_cli.infra.vufind_repositories import LaReferenciaAPIClient
+
+        return LaReferenciaAPIClient()
+
+    @staticmethod
+    def get_europepmc_client() -> "EuropePMCAPIClient":
+        from zotero_cli.infra.europepmc_api import EuropePMCAPIClient
+
+        return EuropePMCAPIClient()
 
     @staticmethod
     def get_doaj_client() -> "DOAJAPIClient":

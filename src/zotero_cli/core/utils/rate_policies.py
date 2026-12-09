@@ -74,6 +74,11 @@ _POLICIES = [
         quota="100,000 requests a day",
         source="https://unpaywall.org/products/api ; " + _PROJECT_DEFAULT,
     ),
+    RatePolicy(
+        "www.ebi.ac.uk",
+        source="https://europepmc.org/RestfulWebService ; no hard limit published; "
+        + _PROJECT_DEFAULT,
+    ),
     RatePolicy("api.crossref.org", source="https://api.crossref.org/ ; " + _PROJECT_DEFAULT),
     RatePolicy("doaj.org", source="https://doaj.org/api/ ; " + _PROJECT_DEFAULT),
     RatePolicy("dblp.org", source="https://dblp.org/faq/ ; " + _PROJECT_DEFAULT),
@@ -81,10 +86,25 @@ _POLICIES = [
         "api.archives-ouvertes.fr",
         source="https://api.archives-ouvertes.fr/docs ; " + _PROJECT_DEFAULT,
     ),
-    RatePolicy("inspirehep.net", source="https://inspirehep.net/api/ ; " + _PROJECT_DEFAULT),
-    RatePolicy("api.zbmath.org", source="https://zbmath.org/ ; " + _PROJECT_DEFAULT),
-    RatePolicy("api.ies.ed.gov", source="https://eric.ed.gov/ ; " + _PROJECT_DEFAULT),
+    RatePolicy(
+        "inspirehep.net",
+        source="https://inspirehep.net/help/knowledge-base/inspire-api-overview ; "
+        + _PROJECT_DEFAULT,
+    ),
+    RatePolicy(
+        "api.zbmath.org",
+        source="https://zbmath.org/static/api/ ; no limit found; " + _PROJECT_DEFAULT,
+    ),
+    RatePolicy(
+        "api.ies.ed.gov",
+        source="https://eric.ed.gov/?api ; no limit found; " + _PROJECT_DEFAULT,
+    ),
     RatePolicy("bdtd.ibict.br", source="https://bdtd.ibict.br/ ; " + _PROJECT_DEFAULT),
+    RatePolicy("oasisbr.ibict.br", source="https://oasisbr.ibict.br/ ; " + _PROJECT_DEFAULT),
+    RatePolicy(
+        "buscador.lareferencia.info",
+        source="https://www.lareferencia.info/ ; " + _PROJECT_DEFAULT,
+    ),
 ]
 
 POLICIES: Dict[str, RatePolicy] = {policy.host: policy for policy in _POLICIES}

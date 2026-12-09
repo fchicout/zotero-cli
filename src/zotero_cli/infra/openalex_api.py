@@ -1,21 +1,34 @@
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Iterator, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import requests
 
-from zotero_cli.core.interfaces import MetadataProvider, SearchableMetadataProvider
+from zotero_cli.core.interfaces import MetadataProvider
 from zotero_cli.core.models import ProviderUsage, ResearchPaper
+from zotero_cli.core.query_spec import (
+    FIELDS_ANYWHERE,
+    FIELDS_TITLE_ABSTRACT,
+    QuerySpec,
+    combine,
+    quote,
+)
 from zotero_cli.core.utils.normalization import strip_doi_prefix
-from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
+from zotero_cli.infra.base_api_client import is_not_found
+from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
 
-# OpenAlex's max results per page (https://api.openalex.org/works?per-page=N)
-_MAX_PER_PAGE = 200
+# A query that starts with this is sent as OpenAlex's title-and-abstract filter.
+_TITLE_ABSTRACT_FILTER = "title_and_abstract.search:"
 
 
-class OpenAlexAPIClient(BaseAPIClient, MetadataProvider, SearchableMetadataProvider):
+class OpenAlexAPIClient(PagedSearchClient, MetadataProvider):
+    provider_name = "OpenAlex"
+    query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    # OpenAlex's max results per page (https://api.openalex.org/works?per-page=N)
+    max_per_page = 200
+
     def __init__(self, email: Optional[str] = None, api_key: Optional[str] = None):
         # OpenAlex's "polite pool" wants a contact address in the User-Agent.
         super().__init__(base_url="https://api.openalex.org/works", contact_email=email)
@@ -93,50 +106,38 @@ class OpenAlexAPIClient(BaseAPIClient, MetadataProvider, SearchableMetadataProvi
         tomorrow = datetime.now(timezone.utc).date() + timedelta(days=1)
         return datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=timezone.utc)
 
-    def search(
-        self,
-        query: str,
-        max_results: int = 100,
-        sort_by: str = "relevance",
-        sort_order: str = "descending",
-    ) -> Iterator[ResearchPaper]:
-        """
-        Free-text/topic search via GET /works?search=<query> (Issue #179).
-        An API key is optional (see `openalex_api_key`). sort_by="relevance" (the default) leaves
-        ordering to OpenAlex's own relevance ranking, which only applies
-        when a `search` param is present; any other sort_by value sorts by
-        publication_date instead.
-        """
-        base_params: Dict[str, Any] = {"search": query}
-        if sort_by != "relevance":
-            direction = "asc" if sort_order == "ascending" else "desc"
-            base_params["sort"] = f"publication_date:{direction}"
+    def build_query(self, spec: QuerySpec) -> str:
+        """OpenAlex's plain `search` also looks in the full text, which arXiv and most sources
+        do not. `title_and_abstract.search:` is a filter that limits it (Issue #753): a query
+        that starts with it is sent as that filter, the rest as a plain search."""
+        words = combine(spec, quote)
+        return f"{_TITLE_ABSTRACT_FILTER}{words}" if spec.fields == FIELDS_TITLE_ABSTRACT else words
 
-        page = 1
-        fetched = 0
-        while fetched < max_results:
-            params = {
-                **base_params,
-                "page": page,
-                "per-page": min(_MAX_PER_PAGE, max_results - fetched),
-            }
-            try:
-                response = self._get(params=params)
-                data = response.json()
-            except REQUEST_ERRORS as error:
-                raise self._failure(error, f"searching for {query!r}") from error
+    def _page_request(
+        self, query: str, offset: int, limit: int, count_only: bool = False
+    ) -> Tuple[str, Dict[str, Any]]:
+        params: Dict[str, Any] = (
+            {"filter": query} if query.startswith(_TITLE_ABSTRACT_FILTER) else {"search": query}
+        )
+        params["per-page"] = limit
+        params["page"] = offset // limit + 1
+        if count_only:
+            params["select"] = "id"  # the total is in `meta`, whatever the records carry
+        return "", params
 
-            results = data.get("results", [])
-            if not results:
-                return
+    def _total(self, data: Dict[str, Any]) -> int:
+        return int((data.get("meta") or {}).get("count") or 0)
 
-            for item in results:
-                yield self._map_to_research_paper(item)
-                fetched += 1
-                if fetched >= max_results:
-                    return
+    def _records(self, data: Dict[str, Any]) -> List[Any]:
+        return list(data.get("results") or [])
 
-            page += 1
+    def _search_extras(self, sort_by: str, sort_order: str) -> Dict[str, Any]:
+        """Relevance order is OpenAlex's own, and applies only to a `search`; any other
+        `sort_by` sorts by publication date."""
+        if sort_by == "relevance":
+            return {}
+        direction = "asc" if sort_order == "ascending" else "desc"
+        return {"sort": f"publication_date:{direction}"}
 
     def _map_to_research_paper(self, data: Dict[str, Any]) -> ResearchPaper:
         # Title

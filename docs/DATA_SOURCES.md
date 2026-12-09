@@ -20,23 +20,50 @@ When a provider answers `429 Too Many Requests`, the metadata clients wait what 
 
 Each client paces its requests to the host and uses the timeout below. The table is the one the code reads (`src/zotero_cli/core/utils/rate_policies.py`); a test keeps the two equal. Where the source says "project default", no per-second limit was found and the client keeps to about 3 requests a second. The pacing is per process, not per machine.
 
+<!-- rate-policies:begin -->
 | Host | Seconds between requests | With an API key | Allowance | Timeout (s) | Source |
 | :--- | ---: | ---: | :--- | ---: | :--- |
 | `api.archives-ouvertes.fr` | 0.34 |  |  | 10 | https://api.archives-ouvertes.fr/docs ; no limit per second found; the project default of about 3 requests/s |
 | `api.core.ac.uk` | 0.34 |  | 3,000 requests a month with a free key | 10 | https://core.ac.uk/services/api ; no limit per second found; the project default of about 3 requests/s |
 | `api.crossref.org` | 0.34 |  |  | 10 | https://api.crossref.org/ ; no limit per second found; the project default of about 3 requests/s |
-| `api.ies.ed.gov` | 0.34 |  |  | 10 | https://eric.ed.gov/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.ies.ed.gov` | 0.34 |  |  | 10 | https://eric.ed.gov/?api ; no limit found; no limit per second found; the project default of about 3 requests/s |
 | `api.openalex.org` | 0.34 |  | a daily usage allowance (resets at midnight UTC) | 10 | https://docs.openalex.org/ ; no limit per second found; the project default of about 3 requests/s |
 | `api.semanticscholar.org` | 1.1 |  |  | 10 | https://api.semanticscholar.org/api-docs/ (1 request/s with a key) |
 | `api.unpaywall.org` | 0.34 |  | 100,000 requests a day | 10 | https://unpaywall.org/products/api ; no limit per second found; the project default of about 3 requests/s |
-| `api.zbmath.org` | 0.34 |  |  | 10 | https://zbmath.org/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.zbmath.org` | 0.34 |  |  | 10 | https://zbmath.org/static/api/ ; no limit found; no limit per second found; the project default of about 3 requests/s |
 | `bdtd.ibict.br` | 0.34 |  |  | 10 | https://bdtd.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
+| `buscador.lareferencia.info` | 0.34 |  |  | 10 | https://www.lareferencia.info/ ; no limit per second found; the project default of about 3 requests/s |
 | `dblp.org` | 0.34 |  |  | 10 | https://dblp.org/faq/ ; no limit per second found; the project default of about 3 requests/s |
 | `doaj.org` | 0.34 |  |  | 10 | https://doaj.org/api/ ; no limit per second found; the project default of about 3 requests/s |
 | `eutils.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 | `export.arxiv.org` | 3 |  |  | 10 | https://info.arxiv.org/help/api/tou.html (one request every 3 seconds) |
-| `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/api/ ; no limit per second found; the project default of about 3 requests/s |
+| `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/help/knowledge-base/inspire-api-overview ; no limit per second found; the project default of about 3 requests/s |
+| `oasisbr.ibict.br` | 0.34 |  |  | 10 | https://oasisbr.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
+| `www.ebi.ac.uk` | 0.34 |  |  | 10 | https://europepmc.org/RestfulWebService ; no hard limit published; no limit per second found; the project default of about 3 requests/s |
 | `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
+<!-- rate-policies:end -->
+
+### Query dialects
+
+Each source writes a question in its own query language. A `QuerySpec` (`terms`, `match` = `any` or `all`, `fields` = `title_and_abstract` or `anywhere`) says what is asked, and a provider's `build_query(spec)` returns its dialect, or raises `Unsupported` where the source cannot express it. A source that cannot limit a search to the title and abstract says "anywhere only"; the table shows `agile OR scrum` for each (a test keeps it equal to what the code builds).
+
+<!-- query-dialects:begin -->
+| Source | Limits to | `agile` or `scrum` |
+| :--- | :--- | :--- |
+| arXiv | title and abstract | `(ti:agile OR abs:agile) OR (ti:scrum OR abs:scrum)` |
+| OpenAlex | title and abstract | `title_and_abstract.search:agile OR scrum` |
+| PubMed | title and abstract | `agile[tiab] OR scrum[tiab]` |
+| Europe PMC | title and abstract | `(TITLE:agile OR ABSTRACT:agile) OR (TITLE:scrum OR ABSTRACT:scrum)` |
+| ERIC | title and abstract | `(title:agile OR description:agile) OR (title:scrum OR description:scrum)` |
+| INSPIRE-HEP | title and abstract | `(t agile or ab agile) or (t scrum or ab scrum)` |
+| zbMATH Open | title and abstract | `(ti:agile | ab:agile) | (ti:scrum | ab:scrum)` |
+| CORE | anywhere only | `agile OR scrum` |
+| DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
+| Semantic Scholar | anywhere only | `not supported (no OR operator)` |
+| BDTD (VuFind) | anywhere only | `agile OR scrum` |
+| OASIS.BR (VuFind) | anywhere only | `agile OR scrum` |
+| La Referencia (VuFind) | anywhere only | `agile OR scrum` |
+<!-- query-dialects:end -->
 
 ## Providers
 
@@ -48,15 +75,18 @@ Each client paces its requests to the host and uses the timeout below. The table
 | OpenAlex | Metadata, open-access PDFs (optional API key: `openalex_api_key`) | `api.openalex.org` | <https://docs.openalex.org/> |
 | Unpaywall | Open-access PDF locations | `api.unpaywall.org` | <https://unpaywall.org/products/api> |
 | arXiv | Metadata, PDFs | `export.arxiv.org`, `arxiv.org` | <https://info.arxiv.org/help/api/tou.html> |
-| PubMed / NCBI E-utilities | Metadata, PMID/PMC conversion | `eutils.ncbi.nlm.nih.gov`, `www.ncbi.nlm.nih.gov` | <https://www.ncbi.nlm.nih.gov/books/NBK25497/> |
+| PubMed / NCBI E-utilities | Metadata, PMID/PMC conversion, search and count (ESearch) | `eutils.ncbi.nlm.nih.gov`, `www.ncbi.nlm.nih.gov` | <https://www.ncbi.nlm.nih.gov/books/NBK25497/> |
+| Europe PMC | Search and count (also preprints: bioRxiv, medRxiv, SSRN) | `www.ebi.ac.uk/europepmc` | <https://europepmc.org/RestfulWebService> |
 | CORE | Search | `api.core.ac.uk` | <https://core.ac.uk/terms> |
 | DOAJ | Search | `doaj.org/api` | <https://doaj.org/api/> |
 | DBLP | Search | `dblp.org` | <https://dblp.org/faq/> |
 | HAL | Search | `api.archives-ouvertes.fr` | <https://api.archives-ouvertes.fr/docs> |
-| INSPIRE-HEP | Search | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
-| zbMATH Open | Search | `api.zbmath.org` | <https://zbmath.org/> |
-| ERIC | Search | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |
-| BDTD (IBICT) | Brazilian theses and dissertations, PDFs from university repositories | `bdtd.ibict.br` | <https://bdtd.ibict.br/> |
+| INSPIRE-HEP | Search and count | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
+| zbMATH Open | Search and count | `api.zbmath.org` | <https://zbmath.org/> |
+| ERIC | Search and count | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |
+| BDTD (IBICT) | Brazilian theses and dissertations, search and count, PDFs from university repositories | `bdtd.ibict.br` | <https://bdtd.ibict.br/> |
+| OASIS.BR (IBICT) | Brazilian open-access portal, search and count (VuFind) | `oasisbr.ibict.br` | <https://oasisbr.ibict.br/> |
+| La Referencia | Latin-American repository network, search and count (VuFind) | `buscador.lareferencia.info` | <https://www.lareferencia.info/> |
 
 ## Attribution
 
