@@ -86,7 +86,11 @@ _POLICIES = [
         "api.archives-ouvertes.fr",
         source="https://api.archives-ouvertes.fr/docs ; " + _PROJECT_DEFAULT,
     ),
-    RatePolicy("inspirehep.net", source="https://inspirehep.net/api/ ; " + _PROJECT_DEFAULT),
+    RatePolicy(
+        "inspirehep.net",
+        source="https://inspirehep.net/help/knowledge-base/inspire-api-overview ; "
+        + _PROJECT_DEFAULT,
+    ),
     RatePolicy("api.zbmath.org", source="https://zbmath.org/ ; " + _PROJECT_DEFAULT),
     RatePolicy(
         "api.ies.ed.gov",

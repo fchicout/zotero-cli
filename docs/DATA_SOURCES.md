@@ -36,7 +36,7 @@ Each client paces its requests to the host and uses the timeout below. The table
 | `doaj.org` | 0.34 |  |  | 10 | https://doaj.org/api/ ; no limit per second found; the project default of about 3 requests/s |
 | `eutils.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 | `export.arxiv.org` | 3 |  |  | 10 | https://info.arxiv.org/help/api/tou.html (one request every 3 seconds) |
-| `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/api/ ; no limit per second found; the project default of about 3 requests/s |
+| `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/help/knowledge-base/inspire-api-overview ; no limit per second found; the project default of about 3 requests/s |
 | `www.ebi.ac.uk` | 0.34 |  |  | 10 | https://europepmc.org/RestfulWebService ; no hard limit published; no limit per second found; the project default of about 3 requests/s |
 | `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 <!-- rate-policies:end -->
@@ -53,6 +53,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | PubMed | title and abstract | `agile[tiab] OR scrum[tiab]` |
 | Europe PMC | title and abstract | `(TITLE:agile OR ABSTRACT:agile) OR (TITLE:scrum OR ABSTRACT:scrum)` |
 | ERIC | title and abstract | `(title:agile OR description:agile) OR (title:scrum OR description:scrum)` |
+| INSPIRE-HEP | title and abstract | `(t agile or ab agile) or (t scrum or ab scrum)` |
 | CORE | anywhere only | `agile OR scrum` |
 | DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
 | Semantic Scholar | anywhere only | `not supported (no OR operator)` |
@@ -75,7 +76,7 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | DOAJ | Search | `doaj.org/api` | <https://doaj.org/api/> |
 | DBLP | Search | `dblp.org` | <https://dblp.org/faq/> |
 | HAL | Search | `api.archives-ouvertes.fr` | <https://api.archives-ouvertes.fr/docs> |
-| INSPIRE-HEP | Search | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
+| INSPIRE-HEP | Search and count | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
 | zbMATH Open | Search | `api.zbmath.org` | <https://zbmath.org/> |
 | ERIC | Search and count | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |
 | BDTD (IBICT) | Brazilian theses and dissertations, PDFs from university repositories | `bdtd.ibict.br` | <https://bdtd.ibict.br/> |
