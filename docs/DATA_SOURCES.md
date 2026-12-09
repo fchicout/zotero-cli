@@ -32,11 +32,13 @@ Each client paces its requests to the host and uses the timeout below. The table
 | `api.unpaywall.org` | 0.34 |  | 100,000 requests a day | 10 | https://unpaywall.org/products/api ; no limit per second found; the project default of about 3 requests/s |
 | `api.zbmath.org` | 0.34 |  |  | 10 | https://zbmath.org/static/api/ ; no limit found; no limit per second found; the project default of about 3 requests/s |
 | `bdtd.ibict.br` | 0.34 |  |  | 10 | https://bdtd.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
+| `buscador.lareferencia.info` | 0.34 |  |  | 10 | https://www.lareferencia.info/ ; no limit per second found; the project default of about 3 requests/s |
 | `dblp.org` | 0.34 |  |  | 10 | https://dblp.org/faq/ ; no limit per second found; the project default of about 3 requests/s |
 | `doaj.org` | 0.34 |  |  | 10 | https://doaj.org/api/ ; no limit per second found; the project default of about 3 requests/s |
 | `eutils.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 | `export.arxiv.org` | 3 |  |  | 10 | https://info.arxiv.org/help/api/tou.html (one request every 3 seconds) |
 | `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/help/knowledge-base/inspire-api-overview ; no limit per second found; the project default of about 3 requests/s |
+| `oasisbr.ibict.br` | 0.34 |  |  | 10 | https://oasisbr.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
 | `www.ebi.ac.uk` | 0.34 |  |  | 10 | https://europepmc.org/RestfulWebService ; no hard limit published; no limit per second found; the project default of about 3 requests/s |
 | `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 <!-- rate-policies:end -->
@@ -59,6 +61,8 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | DOAJ | title and abstract | `(bibjson.title:agile OR bibjson.abstract:agile) OR (bibjson.title:scrum OR bibjson.abstract:scrum)` |
 | Semantic Scholar | anywhere only | `not supported (no OR operator)` |
 | BDTD (VuFind) | anywhere only | `agile OR scrum` |
+| OASIS.BR (VuFind) | anywhere only | `agile OR scrum` |
+| La Referencia (VuFind) | anywhere only | `agile OR scrum` |
 <!-- query-dialects:end -->
 
 ## Providers
@@ -80,7 +84,9 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | INSPIRE-HEP | Search and count | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
 | zbMATH Open | Search and count | `api.zbmath.org` | <https://zbmath.org/> |
 | ERIC | Search and count | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |
-| BDTD (IBICT) | Brazilian theses and dissertations, PDFs from university repositories | `bdtd.ibict.br` | <https://bdtd.ibict.br/> |
+| BDTD (IBICT) | Brazilian theses and dissertations, search and count, PDFs from university repositories | `bdtd.ibict.br` | <https://bdtd.ibict.br/> |
+| OASIS.BR (IBICT) | Brazilian open-access portal, search and count (VuFind) | `oasisbr.ibict.br` | <https://oasisbr.ibict.br/> |
+| La Referencia | Latin-American repository network, search and count (VuFind) | `buscador.lareferencia.info` | <https://www.lareferencia.info/> |
 
 ## Attribution
 

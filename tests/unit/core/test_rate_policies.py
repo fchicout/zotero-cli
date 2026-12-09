@@ -26,10 +26,13 @@ def _client_classes():
         cls = pending.pop()
         found.append(cls)
         pending.extend(cls.__subclasses__())
+    # A client that others extend is a base (it has no address of its own).
     return [
         cls
         for cls in found
-        if cls.__module__.startswith("zotero_cli.infra.") and not inspect.isabstract(cls)
+        if cls.__module__.startswith("zotero_cli.infra.")
+        and not inspect.isabstract(cls)
+        and not cls.__subclasses__()
     ]
 
 

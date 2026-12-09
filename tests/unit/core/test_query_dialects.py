@@ -26,6 +26,7 @@ from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
 from zotero_cli.infra.openalex_api import OpenAlexAPIClient
 from zotero_cli.infra.pubmed_api import PubMedAPIClient
 from zotero_cli.infra.semantic_scholar_api import SemanticScholarAPIClient
+from zotero_cli.infra.vufind_repositories import LaReferenciaAPIClient, OasisBRAPIClient
 from zotero_cli.infra.zbmath_api import ZBMathAPIClient
 
 DOCS = Path(__file__).resolve().parents[3] / "docs" / "DATA_SOURCES.md"
@@ -47,6 +48,8 @@ PROVIDERS = [
     ("DOAJ", DOAJAPIClient),
     ("Semantic Scholar", SemanticScholarAPIClient),
     ("BDTD (VuFind)", BDTDAPIClient),
+    ("OASIS.BR (VuFind)", OasisBRAPIClient),
+    ("La Referencia (VuFind)", LaReferenciaAPIClient),
 ]
 
 
