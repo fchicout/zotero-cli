@@ -8,6 +8,13 @@ from zotero_cli.core.interfaces import (
     MetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.query_spec import (
+    FIELDS_ANYWHERE,
+    FIELDS_TITLE_ABSTRACT,
+    QuerySpec,
+    combine,
+    quote,
+)
 from zotero_cli.infra.base_api_client import is_not_found
 from zotero_cli.infra.paged_search import PagedSearchClient
 
@@ -46,6 +53,19 @@ class DOAJAPIClient(PagedSearchClient, MetadataProvider):
         except Exception:
             logger.exception(f"DOAJAPIClient: Error fetching metadata for {identifier}")
             return None
+
+    query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+
+    def build_query(self, spec: QuerySpec) -> str:
+        """DOAJ's search syntax: `bibjson.title:` and `bibjson.abstract:` (Issue #751)."""
+
+        def term_expression(term: str) -> str:
+            word = quote(term)
+            if spec.fields == FIELDS_TITLE_ABSTRACT:
+                return f"bibjson.title:{word} OR bibjson.abstract:{word}"
+            return word
+
+        return combine(spec, term_expression)
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False
