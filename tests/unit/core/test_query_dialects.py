@@ -20,6 +20,7 @@ from zotero_cli.infra.arxiv_lib import ArxivLibGateway
 from zotero_cli.infra.bdtd_api import BDTDAPIClient
 from zotero_cli.infra.core_api import CoreAPIClient
 from zotero_cli.infra.doaj_api import DOAJAPIClient
+from zotero_cli.infra.europepmc_api import EuropePMCAPIClient
 from zotero_cli.infra.openalex_api import OpenAlexAPIClient
 from zotero_cli.infra.pubmed_api import PubMedAPIClient
 from zotero_cli.infra.semantic_scholar_api import SemanticScholarAPIClient
@@ -35,6 +36,7 @@ PROVIDERS = [
     ("arXiv", ArxivLibGateway),
     ("OpenAlex", OpenAlexAPIClient),
     ("PubMed", PubMedAPIClient),
+    ("Europe PMC", EuropePMCAPIClient),
     ("CORE", CoreAPIClient),
     ("DOAJ", DOAJAPIClient),
     ("Semantic Scholar", SemanticScholarAPIClient),

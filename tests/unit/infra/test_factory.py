@@ -220,6 +220,12 @@ def test_get_doaj_client():
     assert isinstance(client, DOAJAPIClient)
 
 
+def test_get_europepmc_client():
+    from zotero_cli.infra.europepmc_api import EuropePMCAPIClient
+
+    assert isinstance(GatewayFactory.get_europepmc_client(), EuropePMCAPIClient)
+
+
 def test_get_config_not_provided():
     with patch("zotero_cli.core.config.get_config") as mock_get:
         mock_get.return_value = ZoteroConfig(api_key="key", library_id="123", library_type="user")

@@ -33,10 +33,20 @@ _DEFAULT_RATE_LIMIT_WAIT = 5.0
 # Connection errors and timeouts are tried this many times, waiting 2 s and then 4 s between.
 MAX_CONNECTION_ATTEMPTS = 3
 _CONNECTION_RETRY_WAITS = (2.0, 4.0)
+
+
+class _ServerBusy(requests.exceptions.HTTPError):
+    """A 502, 503 or 504: the server, or a gateway in front of it, is briefly unavailable. It is
+    tried again like a connection error, and is an `HTTPError` (with its response) if it stays."""
+
+
+# Statuses that usually clear within seconds (Europe PMC answered 503 once and then well).
+_BUSY_STATUSES = (502, 503, 504)
 _CONNECTION_ERRORS = (
     requests.exceptions.ConnectionError,
     requests.exceptions.Timeout,
     requests.exceptions.ChunkedEncodingError,
+    _ServerBusy,
 )
 
 
@@ -318,6 +328,8 @@ class BaseAPIClient(ABC):
             budget.attempts += 1
             response = self.session.get(url, params=params, timeout=budget.timeout(self.policy))
             self._note_usage(response)
+            if response.status_code in _BUSY_STATUSES:
+                raise _ServerBusy(f"{response.status_code} Server Error", response=response)
             if response.status_code != 429:
                 break
             requested = retry_after_seconds(response)
