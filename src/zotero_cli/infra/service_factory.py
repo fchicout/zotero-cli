@@ -9,7 +9,7 @@ from zotero_cli.infra.resolver_factory import ResolverFactory
 if TYPE_CHECKING:
     from zotero_cli.core.interfaces import ZoteroGateway
     from zotero_cli.core.models import LibraryRef
-    from zotero_cli.core.services.agent_tools import AgentTools
+    from zotero_cli.core.services.agent_tools import AgentTools, ReportSources
     from zotero_cli.core.services.attachment_service import AttachmentService
     from zotero_cli.core.services.backup_service import BackupService
     from zotero_cli.core.services.collection_service import CollectionService
@@ -225,6 +225,47 @@ class ServiceFactory:
             resolve_collection=collections.resolve_collection,
             format_bibliography=export.serialize_bibliography,
             describe_cli=describe_cli,
+            sources=ServiceFactory.get_report_sources(gateway, force_user),
+        )
+
+    @staticmethod
+    def get_report_sources(gateway: "ZoteroGateway", force_user: bool = False) -> "ReportSources":
+        """What the MCP report and system tools read, over the open `gateway`."""
+        from zotero_cli.core.services.agent_tools import ReportSources
+        from zotero_cli.core.services.duplicate_service import DuplicateFinder
+        from zotero_cli.core.services.integrity_service import IntegrityService
+        from zotero_cli.core.services.library_report_service import LibraryReportService
+
+        def environment() -> Dict[str, Any]:
+            from zotero_cli.infra.environment_info import describe_environment
+
+            info = describe_environment(None, force_user).to_dict()
+            for private in ("config_path", "state_dir", "log_file"):
+                info.pop(private)  # an agent does not need the user's paths
+            return info
+
+        def groups() -> List[Dict[str, Any]]:
+            user_id = get_config().user_id
+            if not user_id:
+                from zotero_cli.core.exceptions import ConfigurationError
+
+                raise ConfigurationError("No user ID is configured, so groups cannot be listed.")
+            return [
+                {
+                    "id": g.get("id"),
+                    "name": (g.get("data") or {}).get("name", ""),
+                    "role": (g.get("meta") or {}).get("userRole", ""),
+                }
+                for g in gateway.get_user_groups(user_id)
+            ]
+
+        return ReportSources(
+            reports=LibraryReportService(gateway, gateway),
+            integrity=IntegrityService(gateway, gateway),
+            duplicates=DuplicateFinder(gateway, gateway),
+            environment=environment,
+            groups=groups,
+            jobs=ServiceFactory.get_job_queue_service(force_user=force_user),
         )
 
     @staticmethod
