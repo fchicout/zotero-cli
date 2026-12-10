@@ -1,5 +1,7 @@
 """Issue #745: INSPIRE-HEP search and count (the shared checks are in the contract test)."""
 
+import pytest
+
 from zotero_cli.core.query_spec import FIELDS_ANYWHERE, MATCH_ALL, QuerySpec
 from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
 
@@ -90,3 +92,36 @@ def test_a_hit_becomes_a_paper_from_its_metadata(monkeypatch):
         "2013",
     )
     assert paper.url == "https://inspirehep.net/literature/1242737"
+
+
+# --- Issue #803: year window (no language field) ----------------------------------------------------
+
+
+def test_inspire_applies_the_years_but_not_the_languages():
+    spec = QuerySpec(("agile",), year_from=2020, year_to=2024, languages=("en",))
+
+    assert InspireHEPAPIClient().applied_limits(spec) == {"years"}
+
+
+def test_the_window_is_a_date_range_anded_to_the_question():
+    query = InspireHEPAPIClient().build_query(QuerySpec(("agile",), year_from=2020, year_to=2024))
+
+    assert query == "(t agile or ab agile) and date 2020->2024"
+
+
+def test_an_open_end_leaves_that_side_of_the_arrow_empty():
+    client = InspireHEPAPIClient()
+
+    assert client.build_query(QuerySpec(("agile",), year_from=2020)).endswith("and date 2020->")
+    assert client.build_query(QuerySpec(("agile",), year_to=2024)).endswith("and date ->2024")
+
+
+def test_languages_are_left_out_and_strict_refuses():
+    from zotero_cli.core.query_spec import Unsupported
+
+    client = InspireHEPAPIClient()
+    strict = QuerySpec(("agile",), languages=("en",), strict_limits=True)
+
+    assert client.build_query(QuerySpec(("agile",), languages=("en",))) == "t agile or ab agile"
+    with pytest.raises(Unsupported, match="languages"):
+        client.build_query(strict)
