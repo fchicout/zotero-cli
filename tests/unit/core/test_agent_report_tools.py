@@ -168,8 +168,10 @@ def test_an_audit_of_an_unknown_collection_is_not_found(jobs):
     integrity = create_autospec(IntegrityService, instance=True)
     integrity.audit_collection.return_value = None
 
+    tools = _tools(jobs, integrity=integrity)
+
     with pytest.raises(NotFound):
-        _tools(jobs, integrity=integrity).audit_collection("Nowhere")
+        tools.audit_collection("Nowhere")
 
 
 def test_environment_info_is_what_the_source_gives(jobs):
