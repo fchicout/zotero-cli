@@ -9,10 +9,11 @@ read it. So every string is stripped of control characters, every size is capped
 results are structured data. All tools here only read.
 """
 
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from zotero_cli.core import annotations as annotation_records
-from zotero_cli.core.exceptions import NotFound, UsageError
+from zotero_cli.core.exceptions import ConfigurationError, NotFound, UsageError
 from zotero_cli.core.interfaces import (
     AttachmentRepository,
     CollectionRepository,
@@ -20,6 +21,10 @@ from zotero_cli.core.interfaces import (
     ItemRepository,
     TagRepository,
 )
+from zotero_cli.core.services.duplicate_service import DuplicateFinder
+from zotero_cli.core.services.integrity_service import IntegrityService
+from zotero_cli.core.services.job_queue_service import JobQueueService
+from zotero_cli.core.services.library_report_service import LibraryReportService
 from zotero_cli.core.services.search_service import SearchRequest, SearchService
 from zotero_cli.core.utils import search_filters
 from zotero_cli.core.utils.terminal_safety import strip_controls
@@ -38,6 +43,13 @@ TOOL_COMMANDS: Dict[str, Optional[str]] = {
     "get_item_text": None,
     "get_bibliography": "item inspect",
     "describe_cli": "schema",
+    "get_library_stats": "report stats",
+    "get_attachment_report": "report attachments",
+    "find_duplicates": "report duplicates",
+    "audit_collection": "report audit",
+    "get_environment_info": "system info",
+    "list_groups": "system groups",
+    "list_jobs": "system jobs list",
 }
 
 INSTRUCTIONS = (
@@ -59,6 +71,21 @@ SORT_FIELDS = ("date", "dateAdded", "dateModified", "title", "creator", "itemTyp
 _NOT_LIBRARY_ITEMS = {"attachment", "note", "annotation"}
 
 Record = Dict[str, Any]
+
+REPORT_ROWS = 25  # items listed in a report by default
+MAX_REPORT_ROWS = 100
+
+
+@dataclass
+class ReportSources:
+    """What the report and system tools read (Issue #785), apart from the library itself."""
+
+    reports: LibraryReportService
+    integrity: IntegrityService
+    duplicates: DuplicateFinder
+    environment: Callable[[], Record]
+    groups: Callable[[], List[Record]]
+    jobs: JobQueueService
 
 
 def clean(value: Any, cap: int = FIELD_CAP) -> str:
@@ -89,6 +116,7 @@ class AgentTools:
         resolve_collection: Callable[[str], Optional[str]],
         format_bibliography: Callable[[List[ZoteroItem], str, str], str],
         describe_cli: Callable[[Optional[List[str]]], Record],
+        sources: Optional[ReportSources] = None,
     ):
         self._search = search
         self._items = items
@@ -99,6 +127,7 @@ class AgentTools:
         self._resolve_collection = resolve_collection
         self._format_bibliography = format_bibliography
         self._describe_cli = describe_cli
+        self._sources = sources
 
     # ---- records ---------------------------------------------------------------------------
 
@@ -361,3 +390,127 @@ class AgentTools:
         Pass `command` such as ["item", "list"] for just one command. This server itself only
         offers the read-only tools listed here; the CLI can do more."""
         return self._describe_cli(command)
+
+    # ---- reports and system (Issue #785): read-only, the same data as the commands ----------
+
+    def _need_sources(self) -> ReportSources:
+        if self._sources is None:
+            raise ConfigurationError("The report tools are not available in this server.")
+        return self._sources
+
+    @staticmethod
+    def _rows(limit: int) -> int:
+        return max(1, min(int(limit), MAX_REPORT_ROWS))
+
+    def get_library_stats(self, collection: Optional[str] = None) -> Record:
+        """Counts for the library or one collection (name or key): items by type and by
+        publication year, and the number of creators (as `report stats`)."""
+        stats = self._need_sources().reports.stats(clean(collection, 200) if collection else None)
+        data = stats.to_dict()
+        data["scope"] = clean(data["scope"], TITLE_CAP)
+        return data
+
+    def get_attachment_report(
+        self, collection: Optional[str] = None, max_missing: int = REPORT_ROWS
+    ) -> Record:
+        """Attachments, PDFs, disk space and the papers with no PDF, for the library or one
+        collection (as `report attachments`). `max_missing` caps the list (max 100); the count
+        is always whole."""
+        report = self._need_sources().reports.attachments(
+            clean(collection, 200) if collection else None
+        )
+        data = report.to_dict(max_missing=self._rows(max_missing))
+        data["scope"] = clean(data["scope"], TITLE_CAP)
+        data["items_missing_pdf"] = [
+            {
+                "key": clean(m["key"], 40),
+                "type": clean(m["type"], 40),
+                "title": clean(m["title"], TITLE_CAP),
+            }
+            for m in data["items_missing_pdf"]
+        ]
+        return data
+
+    def find_duplicates(
+        self, collections: Optional[List[str]] = None, limit: int = REPORT_ROWS
+    ) -> Record:
+        """Items that look like the same work, in groups, with how they matched (doi, isbn,
+        arxiv, title, fuzzy) and where each copy is (as `report duplicates`). `collections`
+        limits the search to those collections (names or keys); at most `limit` groups (max
+        100)."""
+        sources = self._need_sources()
+        keys = [self._collection_key(c) for c in collections] if collections else None
+        groups = sources.duplicates.compare_collections([k for k in keys if k] if keys else None)
+        rows = self._rows(limit)
+        return {
+            "total_groups": len(groups),
+            "returned": min(len(groups), rows),
+            "groups": [
+                {
+                    "match_type": clean(g.match_type, 40),
+                    "identifier": clean(g.identifier, 200),
+                    "items": [
+                        {
+                            "key": clean(o.key, 40),
+                            "collection": clean(o.collection_id, 40),
+                            "title": clean(o.title, TITLE_CAP),
+                        }
+                        for o in g.occurrences[:LIST_CAP]
+                    ],
+                }
+                for g in groups[:rows]
+            ],
+        }
+
+    def audit_collection(self, collection: str, limit: int = REPORT_ROWS) -> Record:
+        """What a collection's items lack: an identifier (DOI or arXiv ID), a title, an
+        abstract, a PDF (as `report audit`). Counts are whole; each list has at most `limit`
+        items (max 100)."""
+        report = self._need_sources().integrity.audit_collection(clean(collection, 200))
+        if report is None:
+            raise NotFound(f"Collection '{clean(collection, 100)}' not found.")
+        rows = self._rows(limit)
+
+        def listing(items: List[ZoteroItem]) -> Record:
+            return {"count": len(items), "items": [self._summary(i) for i in items[:rows]]}
+
+        return {
+            "total_items": report.total_items,
+            "missing_identifier": listing(report.items_missing_id),
+            "missing_title": listing(report.items_missing_title),
+            "missing_abstract": listing(report.items_missing_abstract),
+            "missing_pdf": listing(report.items_missing_pdf),
+        }
+
+    def get_environment_info(self) -> Record:
+        """Which version runs, and which library requests go to (as `system info`). It does
+        not check connectivity, and never reports the API key or file paths."""
+        return self._need_sources().environment()
+
+    def list_groups(self) -> Record:
+        """The Zotero groups the account belongs to: id, name and the account's role (as
+        `system groups`)."""
+        groups = self._need_sources().groups()
+        return {"returned": len(groups), "groups": groups[:MAX_LIMIT]}
+
+    def list_jobs(self, task_type: Optional[str] = None, limit: int = REPORT_ROWS) -> Record:
+        """Background jobs, newest first: id, type, item key, status, attempts, next retry,
+        and the last error (as `system jobs list`). At most `limit` (max 100)."""
+        jobs = self._need_sources().jobs.list_jobs(
+            task_type=clean(task_type, 40) if task_type else None, limit=self._rows(limit)
+        )
+        return {
+            "returned": len(jobs),
+            "jobs": [
+                {
+                    "id": j.id,
+                    "type": clean(j.task_type, 40),
+                    "item_key": clean(j.item_key, 40),
+                    "status": clean(j.status, 20),
+                    "attempts": j.attempts,
+                    "next_retry": clean(j.next_retry_at or "", 40),
+                    "error": clean(j.last_error or "", 500),
+                }
+                for j in jobs
+            ],
+        }

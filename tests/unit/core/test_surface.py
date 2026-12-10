@@ -44,27 +44,17 @@ def test_a_command_without_an_mcp_tool_says_why_or_is_a_write_command():
             assert surface.note or command in _READ_COMMANDS_NOT_YET_OFFERED, command
 
 
-# Read-only commands whose MCP tool is added by the "MCP read tools" work (Issue #785); the
-# entry is removed there, so this list only shrinks.
+# Read-only commands with no MCP tool and no note yet: write commands that only read a file, and
+# local-state commands, settled with the write tools (Issue #786). This list only shrinks.
 _READ_COMMANDS_NOT_YET_OFFERED = {
     "collection backup",
     "collection export",
     "item export",
     "item pdf fetch",
-    "report audit",
-    "report attachments",
-    "report duplicates",
-    "report stats",
     "system backup",
-    "system check",
-    "system groups",
-    "system info",
-    "system jobs list",
     "system jobs retry",
     "system normalize",
-    "system selftest",
     "system switch",
-    "system verify",
     "init",
 }
 

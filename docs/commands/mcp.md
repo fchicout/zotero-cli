@@ -24,7 +24,7 @@ zotero-cli --offline mcp serve      # read the local zotero.sqlite; adds full-te
 { "mcpServers": { "zotero": { "command": "zotero-cli", "args": ["--offline", "mcp", "serve"] } } }
 ```
 
-**What it offers.** Nine tools, all read-only; nothing listens on a network port.
+**What it offers.** Sixteen tools, all read-only; nothing listens on a network port. Every read command of the command line has a tool, except the three listed under *Not offered*; the full command-by-command table is in [INTERFACES.md](../INTERFACES.md).
 
 | Tool | What it does |
 | :--- | :--- |
@@ -36,8 +36,20 @@ zotero-cli --offline mcp serve      # read the local zotero.sqlite; adds full-te
 | `get_item_text` | The text extracted from an item's PDF, capped (20,000 characters by default). Offline it reads the PDF from Zotero's `storage` folder. |
 | `get_bibliography` | Formatted references for item keys in a CSL style (as `--as bibliography`). |
 | `describe_cli` | The `zotero-cli schema` document. |
+| `get_library_stats` | Items by type and by publication year, and the number of creators, for the library or one collection (as `report stats`). |
+| `get_attachment_report` | Attachments, PDFs, disk space and the papers with no PDF (as `report attachments`); the list is capped, the count is whole. |
+| `find_duplicates` | Groups of items that look like the same work, how they matched (doi, isbn, arxiv, title, fuzzy) and where each copy is (as `report duplicates`). |
+| `audit_collection` | What a collection's items lack: identifier, title, abstract, PDF (as `report audit`). |
+| `get_environment_info` | The version, and the library requests go to (as `system info`). It never reports the API key or file paths. |
+| `list_groups` | The Zotero groups of the account, with its role in each (as `system groups`). |
+| `list_jobs` | The background jobs and their last error (as `system jobs list`). |
 
-Results are structured data. Lists are capped (at most 200 items), and every string has control characters removed and a length limit.
+Results are structured data. Lists are capped (at most 200 items, 100 rows in a report), and every string has control characters removed and a length limit.
+
+**Not offered** (read commands, on purpose):
+*   `system check` contacts third-party services (Semantic Scholar, Unpaywall, PubMed); every tool here stays inside the library.
+*   `system verify` reads an archive at a path the caller chooses.
+*   `system selftest` tests the installation, not the library.
 
 **Safety.**
 *   **Read-only.** There are no write tools. A phase with writes (preview first, trash only) would be a separate, opt-in addition.

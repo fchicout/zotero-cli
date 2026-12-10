@@ -69,24 +69,43 @@ SURFACE: Dict[str, Surface] = {
     "tag purge": Surface(f"{_S}.purge_service:PurgeService.purge_tags"),
     "storage checkout": Surface(f"{_S}.storage_service:StorageService.checkout_items"),
     # --- reports ---
-    "report duplicates": Surface(f"{_S}.duplicate_service:DuplicateFinder.compare_collections"),
-    "report audit": Surface(f"{_S}.integrity_service:IntegrityService.audit_collection"),
-    "report stats": Surface(f"{_S}.library_report_service:LibraryReportService.stats"),
-    "report attachments": Surface(f"{_S}.library_report_service:LibraryReportService.attachments"),
+    "report duplicates": Surface(
+        f"{_S}.duplicate_service:DuplicateFinder.compare_collections", "find_duplicates"
+    ),
+    "report audit": Surface(
+        f"{_S}.integrity_service:IntegrityService.audit_collection", "audit_collection"
+    ),
+    "report stats": Surface(
+        f"{_S}.library_report_service:LibraryReportService.stats", "get_library_stats"
+    ),
+    "report attachments": Surface(
+        f"{_S}.library_report_service:LibraryReportService.attachments", "get_attachment_report"
+    ),
     # --- system ---
-    "system info": Surface("zotero_cli.infra.environment_info:describe_environment"),
-    "system groups": Surface(f"{_I}:ZoteroGateway.get_user_groups"),
-    "system check": Surface(f"{_S}.diagnostics_service:DiagnosticsService.run_checks"),
-    "system selftest": Surface(f"{_S}.selftest:run_selftest"),
+    "system info": Surface(
+        "zotero_cli.infra.environment_info:describe_environment", "get_environment_info"
+    ),
+    "system groups": Surface(f"{_I}:ZoteroGateway.get_user_groups", "list_groups"),
+    "system check": Surface(
+        f"{_S}.diagnostics_service:DiagnosticsService.run_checks",
+        note="not offered: it contacts third-party services, and every MCP tool is closed-world",
+    ),
+    "system selftest": Surface(
+        f"{_S}.selftest:run_selftest",
+        note="not offered: it tests the installation, not the library",
+    ),
     "system demo-sandbox": Surface(f"{_S}.sandbox_service:SandboxService.create_sandbox"),
     "system backup": Surface(f"{_S}.backup_service:BackupService.backup_system"),
-    "system verify": Surface(f"{_S}.verify_service:VerifyService.verify_archive"),
+    "system verify": Surface(
+        f"{_S}.verify_service:VerifyService.verify_archive",
+        note="not offered: it reads an archive path the caller chooses",
+    ),
     "system restore": Surface(f"{_S}.restore_service:RestoreService.restore_archive"),
     "system normalize": Surface(
         "zotero_cli.infra.canonical_csv_lib:CanonicalCsvLibGateway.write_file"
     ),
     "system switch": Surface("zotero_cli.core.config:ConfigManager.save_group_context"),
-    "system jobs list": Surface(f"{_S}.job_queue_service:JobQueueService.list_jobs"),
+    "system jobs list": Surface(f"{_S}.job_queue_service:JobQueueService.list_jobs", "list_jobs"),
     "system jobs retry": Surface(f"{_S}.job_queue_service:JobQueueService.retry_job"),
     "system jobs run": Surface(f"{_S}.pdf_finder_service:PDFFinderService.process_jobs"),
     # --- the program itself ---
