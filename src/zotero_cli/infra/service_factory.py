@@ -342,10 +342,11 @@ class ServiceFactory:
         item_repo = RepositoryFactory.get_item_repository(config, force_user, offline=offline)
         tag_repo = RepositoryFactory.get_tag_repository(config, force_user, offline=offline)
         purge_service = ServiceFactory.get_purge_service(config, force_user, offline=offline)
+        col_repo = RepositoryFactory.get_collection_repository(config, force_user, offline=offline)
 
         from zotero_cli.core.services.tag_service import TagService
 
-        return TagService(item_repo, tag_repo, purge_service)
+        return TagService(item_repo, tag_repo, purge_service, col_repo)
 
     @staticmethod
     def get_job_queue_service(

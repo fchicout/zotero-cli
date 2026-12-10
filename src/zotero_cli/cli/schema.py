@@ -89,6 +89,8 @@ COMMAND_EFFECTS: Dict[str, str] = {
             "system restore",
             "tag add",
             "tag purge",
+            "tag remove",
+            "tag rename",
         ],
         "write",
     ),

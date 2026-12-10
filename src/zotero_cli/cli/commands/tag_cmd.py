@@ -1,10 +1,76 @@
 import argparse
+from typing import Any
 
 from zotero_cli.cli.base import BaseCommand, CommandRegistry
 from zotero_cli.cli.flags import LIST_FORMATS, add_format_flag, user_flag
+from zotero_cli.core.exceptions import NotFound, UsageError, ZoteroCliError
 from zotero_cli.core.utils.terminal_safety import SafeConsole as Console
+from zotero_cli.core.utils.terminal_safety import safe_markup
 
 console = Console()
+
+
+def _add_remove_verb(sub: Any) -> None:
+    remove_p = sub.add_parser(
+        "remove",
+        help="Remove specific tags from an item or a collection's items",
+        description="Removes exactly the named tags (case sensitive) and keeps the item's other tags, including automatic ones. With --key it applies at once and is idempotent; with --collection it previews unless --execute is given.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples
+--------
+Scenario: A reviewer changes a screening decision
+Problem: The item has rev:MB:exclude and rev:FC:include; only the first is wrong.
+Action:  zotero-cli tag remove --key ABCD1234 --tags "rev:MB:exclude"
+Result:  Removed 1 tag from ABCD1234: rev:MB:exclude. The other tags are kept.
+
+Scenario: Clearing a working tag across a phase
+Action:  zotero-cli tag remove --collection "Phase1_Screening" --tags "to-check"            (preview)
+         zotero-cli tag remove --collection "Phase1_Screening" --tags "to-check" --execute
+Result:  DRY RUN: Would remove 'to-check' from 7 of 42 items. (then it does)
+
+Notes
+-----
+• A tag the item does not have is reported and the command still succeeds, since the item ends as asked; --strict exits 1 instead.
+• Common Failure Modes: an unknown item key (exit 3); the item changed meanwhile (exit 6, nothing further is changed); --offline refuses to write.
+• To remove every tag of a collection use `tag purge`; to rename a tag use `tag rename`.
+
+Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/tag_remove.md
+""",
+    )
+    scope = remove_p.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--key", help="Item key")
+    scope.add_argument("--collection", help="Collection name or key (previews unless --execute)")
+    remove_p.add_argument("--tags", required=True, help="Comma-separated tags to remove")
+    remove_p.add_argument("--strict", action="store_true", help="Exit 1 if a tag was not there")
+    remove_p.add_argument("--execute", action="store_true", help="Apply a --collection removal")
+    add_format_flag(remove_p, ("table", "json"))
+
+
+def _add_rename_verb(sub: Any) -> None:
+    rename_p = sub.add_parser(
+        "rename",
+        help="Rename a tag (merging into an existing one)",
+        description="Renames a tag on every item that has it, in the whole library or in one collection. An item that already has the new tag just loses the old one. Previews unless --execute is given.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples
+--------
+Scenario: Turning a keyword into a coded criterion
+Action:  zotero-cli tag rename --from "eBPF" --to "criterion:eBPF" --collection "Phase1" --execute
+Result:  Renamed 'eBPF' to 'criterion:eBPF' on 12 items.
+
+Notes
+-----
+• Without --collection it renames across the library. Every tag keeps its type (an automatic tag stays automatic).
+
+Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/tag_rename.md
+""",
+    )
+    rename_p.add_argument("--from", dest="old", required=True, help="The tag to rename")
+    rename_p.add_argument("--to", dest="new", required=True, help="Its new name")
+    rename_p.add_argument("--collection", help="Only the items of this collection")
+    rename_p.add_argument("--execute", action="store_true", help="Actually rename")
 
 
 @CommandRegistry.register
@@ -75,7 +141,7 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
         # Purge
         purge_p = sub.add_parser(
             "purge",
-            help="Remove all tags from a collection",
+            help="Remove all tags from a collection (see `tag remove` for specific tags)",
             description="Removes all tags from every item within a specific collection.",
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog="""
@@ -96,6 +162,9 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
         )
         purge_p.add_argument("--collection", required=True, help="Collection name or key")
         purge_p.add_argument("--execute", action="store_true", help="Actually perform deletions")
+
+        _add_remove_verb(sub)
+        _add_rename_verb(sub)
 
     def execute(self, args: argparse.Namespace) -> None:
         from zotero_cli.infra.factory import GatewayFactory
@@ -122,6 +191,10 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
                 print(f"Added tags to {args.key}")
             else:
                 print(f"Failed to add tags to {args.key}")
+        elif args.verb == "remove":
+            self._remove(gateway, service, args)
+        elif args.verb == "rename":
+            self._rename(service, args)
         elif args.verb == "purge":
             purge_service = GatewayFactory.get_purge_service(force_user=user_flag(args))
             dry_run = not args.execute
@@ -135,3 +208,77 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
                     print(f"Purged {count} tags.")
             else:
                 print("Failed to purge tags.")
+
+    @staticmethod
+    def _names(raw: str) -> list:
+        names = list(dict.fromkeys(t.strip() for t in raw.split(",") if t.strip()))
+        if not names:
+            raise UsageError("Give at least one tag.")
+        return names
+
+    def _remove(self, gateway: Any, service: Any, args: argparse.Namespace) -> None:
+        import json
+
+        tags = self._names(args.tags)
+        as_json = args.format == "json"
+        if args.key:
+            item = gateway.get_item(args.key)
+            if item is None:
+                raise NotFound(f"Item {args.key} not found.")
+            change = service.remove_tags(item, tags)
+            if as_json:
+                print(json.dumps(change.to_dict(), indent=2, ensure_ascii=False))
+            else:
+                self._print_item_change(change)
+            if args.strict and change.not_present:
+                raise ZoteroCliError(f"Not on {args.key}: {', '.join(change.not_present)}.")
+            return
+        result = service.remove_tags_from_collection(args.collection, tags, execute=args.execute)
+        changed, total = len(result.changes), result.total_items
+        if as_json:
+            print(
+                json.dumps(
+                    {
+                        "collection": args.collection,
+                        "tags": tags,
+                        "total_items": total,
+                        "items_changed": changed,
+                        "applied": args.execute,
+                        "changes": [c.to_dict() for c in result.changes],
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+            return
+        named = ", ".join(f"'{t}'" for t in tags)
+        phrase = f"{named} from {changed} of {total} items"
+        if args.execute:
+            print(f"Removed {phrase}.")
+        else:
+            console.print(f"[yellow]DRY RUN:[/yellow] Would remove {safe_markup(phrase)}.")
+
+    @staticmethod
+    def _print_item_change(change: Any) -> None:
+        noun = "tag" if len(change.removed) == 1 else "tags"
+        if change.removed:
+            print(
+                f"Removed {len(change.removed)} {noun} from {change.key}: {', '.join(change.removed)}"
+            )
+        else:
+            print(f"{change.key} has none of those tags; nothing to remove.")
+        if change.not_present and change.removed:
+            print(f"Not on the item: {', '.join(change.not_present)}")
+        kept = "tag" if len(change.remaining) == 1 else "tags"
+        print(f"Kept {len(change.remaining)} {kept}: {', '.join(change.remaining) or '-'}")
+
+    def _rename(self, service: Any, args: argparse.Namespace) -> None:
+        if args.old == args.new:
+            raise UsageError("The new name is the same as the old one.")
+        changes = service.rename_tags(args.old, args.new, args.collection, execute=args.execute)
+        scope = f" in '{args.collection}'" if args.collection else ""
+        phrase = f"'{args.old}' to '{args.new}' on {len(changes)} items{scope}"
+        if args.execute:
+            print(f"Renamed {phrase}.")
+        else:
+            console.print(f"[yellow]DRY RUN:[/yellow] Would rename {safe_markup(phrase)}.")
