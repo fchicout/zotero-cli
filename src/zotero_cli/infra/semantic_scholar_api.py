@@ -8,7 +8,13 @@ from zotero_cli.core.interfaces import (
     MetadataProvider,
 )
 from zotero_cli.core.models import ResearchPaper
-from zotero_cli.core.query_spec import QuerySpec, Unsupported
+from zotero_cli.core.query_spec import (
+    LIMIT_YEARS,
+    QuerySpec,
+    Unsupported,
+    attach_limits,
+    split_limits,
+)
 from zotero_cli.core.utils.provider_notes import SEMANTIC_SCHOLAR_KEY_EXPIRY
 from zotero_cli.infra.base_api_client import is_not_found
 from zotero_cli.infra.paged_search import PagedSearchClient
@@ -104,20 +110,40 @@ class SemanticScholarAPIClient(PagedSearchClient, MetadataProvider):
             self._report(e, f"fetching metadata for {identifier}")
             return None
 
+    # The year range is a request parameter (`year=2020-2024`); there is no language filter
+    # (Issue #808). The range travels with the question (attach_limits) to _page_request.
+    supported_limits = frozenset({LIMIT_YEARS})
+
     def build_query(self, spec: QuerySpec) -> str:
         """Its plain search has no OR operator: only a single term can be asked (Issue #751)."""
+        self.enforce_limits(spec)
         if len(spec.terms) > 1:
             raise Unsupported(
                 "Semantic Scholar's plain search has no OR operator, so it cannot be asked "
                 f"for {len(spec.terms)} terms at once; ask for one term, or use another source."
             )
-        return super().build_query(spec)
+        question = super().build_query(spec)
+        if LIMIT_YEARS not in self.applied_limits(spec):
+            return question
+        low = "" if spec.year_from is None else str(spec.year_from)
+        high = "" if spec.year_to is None else str(spec.year_to)
+        window = low if low == high else f"{low}-{high}"
+        return attach_limits(question, year=window)
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False
     ) -> Tuple[str, Dict[str, Any]]:
         fields = "title" if count_only else _SEARCH_FIELDS
-        return "search", {"query": query, "fields": fields, "limit": limit, "offset": offset}
+        question, limits = split_limits(query)
+        params: Dict[str, Any] = {
+            "query": question,
+            "fields": fields,
+            "limit": limit,
+            "offset": offset,
+        }
+        if limits.get("year"):
+            params["year"] = limits["year"]
+        return "search", params
 
     def _total(self, data: Dict[str, Any]) -> int:
         return int(data.get("total") or 0)
