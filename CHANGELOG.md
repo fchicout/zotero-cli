@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+### ✨ Added
+- **Every CLI command is a library call, and a table says which (#784):** `core/surface.py` lists, for each of the 57 commands, the library entry point that does the job and returns data, and the MCP tool that offers it. `docs/INTERFACES.md` shows it, `zotero-cli schema` carries `library` and `mcp_tool` on every command, and a test fails when a command has no row, an entry point does not import, or a tool does not exist. Four commands kept their logic in the command-line layer and now have a library call: `LibraryReportService.stats()` and `.attachments()` (`report stats`, `report attachments`), `PDFFinderService.fetch_pdfs()` with its `PdfFetchResult`s (`item pdf fetch`), `describe_environment()` (`system info`, via `GatewayFactory.describe_environment`) and `JobQueueService.retry_job()` (`system jobs retry`). The commands print the same as before.
+
 ## [4.4.1] - 2026-12-09
 
 A patch release: a Semantic Scholar rate limit (HTTP 429) on a lookup is one warning line instead of a traceback.

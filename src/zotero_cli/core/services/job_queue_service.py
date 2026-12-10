@@ -38,6 +38,17 @@ class JobQueueService:
     def get_job(self, job_id: int) -> Optional[Job]:
         return self.repo.get_job(job_id)
 
+    def retry_job(self, job_id: int) -> bool:
+        """Puts a job back to PENDING with no attempts and no wait, so the next worker run
+        takes it. False when there is no such job (Issue #784: the CLI did this on the repo)."""
+        job = self.repo.get_job(job_id)
+        if not job:
+            return False
+        job.status = "PENDING"
+        job.attempts = 0
+        job.next_retry_at = None
+        return bool(self.repo.update_job(job))
+
     def list_jobs(self, task_type: Optional[str] = None, limit: int = 100) -> List[Job]:
         return self.repo.list_jobs(task_type=task_type, library_id=self.library_id, limit=limit)
 

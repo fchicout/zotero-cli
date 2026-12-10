@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from zotero_cli.core.services.import_service import ImportService
     from zotero_cli.core.services.integrity_service import IntegrityService
     from zotero_cli.core.services.job_queue_service import JobQueueService
+    from zotero_cli.core.services.library_report_service import LibraryReportService
     from zotero_cli.core.services.merge_service import MergeService
     from zotero_cli.core.services.metadata_aggregator import MetadataAggregatorService
     from zotero_cli.core.services.network_gateway import NetworkGateway
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
     from zotero_cli.infra.core_api import CoreAPIClient
     from zotero_cli.infra.dblp_api import DBLPAPIClient
     from zotero_cli.infra.doaj_api import DOAJAPIClient
+    from zotero_cli.infra.environment_info import EnvironmentInfo
     from zotero_cli.infra.eric_api import ERICAPIClient
     from zotero_cli.infra.europepmc_api import EuropePMCAPIClient
     from zotero_cli.infra.hal_api import HALAPIClient
@@ -229,6 +231,24 @@ class GatewayFactory:
         offline: Optional[bool] = None,
     ) -> "RestoreService":
         return ServiceFactory.get_restore_service(config, force_user, offline)
+
+    @staticmethod
+    def describe_environment(
+        config_override: Optional[str] = None, force_user: bool = False
+    ) -> "EnvironmentInfo":
+        """The version, paths and the library requests go to, as data (`system info`)."""
+        from zotero_cli.infra.environment_info import describe_environment
+
+        return describe_environment(config_override, force_user)
+
+    @staticmethod
+    def get_library_report_service(
+        config: Optional[ZoteroConfig] = None,
+        force_user: bool = False,
+        offline: Optional[bool] = None,
+        gateway: Optional["ZoteroGateway"] = None,
+    ) -> "LibraryReportService":
+        return ServiceFactory.get_library_report_service(config, force_user, offline, gateway)
 
     @staticmethod
     def get_integrity_service(

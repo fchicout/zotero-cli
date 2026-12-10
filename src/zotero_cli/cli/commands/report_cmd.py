@@ -12,18 +12,15 @@ from zotero_cli.cli.base import BaseCommand, CommandRegistry
 from zotero_cli.cli.flags import add_details_flag, add_format_flag, user_flag
 from zotero_cli.cli.presenters import records
 from zotero_cli.core.interfaces import ZoteroGateway
-from zotero_cli.core.services.children_index import children_by_parent
 from zotero_cli.core.services.duplicate_service import DuplicateFinder, DuplicateGroup
 from zotero_cli.core.utils.csv_safety import sanitize_csv_rows
 from zotero_cli.core.utils.terminal_safety import SafeConsole as Console
 from zotero_cli.core.utils.terminal_safety import safe_markup
-from zotero_cli.core.zotero_item import ZoteroItem
 from zotero_cli.infra.factory import GatewayFactory
 
 console = Console()
 
 # Item types expected to have a PDF, for `report attachments`.
-_PAPER_TYPES = ("journalArticle", "thesis", "conferencePaper", "book", "report")
 
 
 def _add_dupe_verb(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -331,37 +328,16 @@ class ReportCommand(BaseCommand):
             )
 
     def _handle_stats(self, gateway: ZoteroGateway, args: argparse.Namespace) -> None:
-        # Group by itemType. Counted while the items stream in, without
-        # keeping them (Issue #439: ~3.6 KB per item held for the whole run).
-        type_counts: Dict[str, int] = {}
-        year_counts: Dict[str, int] = {}
-        creators_count = 0
-        total = 0
-
         with console.status("[bold green]Compiling library statistics...[/bold green]"):
-            if args.collection:
-                col_id = gateway.get_collection_id_by_name(args.collection) or args.collection
-                items = gateway.get_items_in_collection(col_id)
-                source_name = f"Collection: {args.collection}"
-            else:
-                items = gateway.get_all_items()
-                source_name = "Full Library"
-
-            for item in items:
-                total += 1
-                itype = item.item_type
-                type_counts[itype] = type_counts.get(itype, 0) + 1
-
-                # Extract year
-                date_str = item.raw_data.get("data", {}).get("date", "")
-                if date_str:
-                    # Common date formats: YYYY, YYYY-MM-DD
-                    year_match = Path(date_str).name[:4]
-                    if year_match.isdigit():
-                        year_counts[year_match] = year_counts.get(year_match, 0) + 1
-
-                creators = item.raw_data.get("data", {}).get("creators", [])
-                creators_count += len(creators)
+            stats = GatewayFactory.get_library_report_service(gateway=gateway).stats(
+                args.collection
+            )
+        source_name, total = stats.scope, stats.total_items
+        creators_count, type_counts, year_counts = (
+            stats.total_creators,
+            stats.type_counts,
+            stats.year_counts,
+        )
 
         fmt = getattr(args, "format", "table")
         if fmt != "table":
@@ -457,53 +433,16 @@ class ReportCommand(BaseCommand):
         )
 
     def _handle_attachments(self, gateway: ZoteroGateway, args: argparse.Namespace) -> None:
-        # Every attachment once, by key. The full library already lists the
-        # child attachments, so they are grouped locally; a collection lists
-        # only its members, so its papers' attachments are fetched together.
-        # It used to ask for each paper's children (50,517 requests at 50k)
-        # and counted the full library's attachments twice (Issue #429).
-        # Only the papers and the attachments' data are kept, not every
-        # item (Issue #439).
-        parents: List[ZoteroItem] = []
-        attachments: Dict[str, Dict[str, Any]] = {}
         with console.status(
             "[bold green]Analyzing library attachments and PDF space...[/bold green]"
         ):
-            if args.collection:
-                col_id = gateway.get_collection_id_by_name(args.collection) or args.collection
-                items = gateway.get_items_in_collection(col_id)
-                source_name = f"Collection: {args.collection}"
-            else:
-                items = gateway.get_all_items()
-                source_name = "Full Library"
-            for item in items:
-                if item.item_type in _PAPER_TYPES:
-                    parents.append(item)
-                elif item.item_type == "attachment":
-                    attachments[item.key] = item.raw_data.get("data", {})
-        if args.collection:
-            fetched = children_by_parent(gateway, [p.key for p in parents], "attachment")
-            for children in fetched.values():
-                for child in children:
-                    data = child.get("data", child)
-                    attachments[child.get("key") or data.get("key")] = data
-
-        total_files = len(attachments)
-        total_size_bytes = 0
-        pdf_counts = 0
-        with_pdf = set()
-        for data in attachments.values():
-            size = data.get("filesize", 0)
-            if isinstance(size, int):
-                total_size_bytes += size
-            if "pdf" in (data.get("contentType") or "").lower():
-                pdf_counts += 1
-                if data.get("parentItem"):
-                    with_pdf.add(data["parentItem"])
-        other_attachment_counts = total_files - pdf_counts
-        missing_pdf = [item for item in parents if item.key not in with_pdf]
-
-        size_mb = total_size_bytes / (1024 * 1024)
+            report = GatewayFactory.get_library_report_service(gateway=gateway).attachments(
+                args.collection
+            )
+        source_name, total_files = report.scope, report.total_attachments
+        pdf_counts, other_attachment_counts = report.pdf_files, report.other_files
+        total_size_bytes, size_mb = report.total_bytes, report.total_megabytes
+        missing_pdf = report.items_missing_pdf
 
         summary = (
             f"[bold blue]Scope:[/bold blue] {source_name}\n"

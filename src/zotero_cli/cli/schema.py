@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from zotero_cli import __version__
 from zotero_cli.core.exceptions import EXIT_CODES
+from zotero_cli.core.surface import SURFACE
 
 SCHEMA_VERSION = 1
 
@@ -188,6 +189,10 @@ def _describe_command(
         node["preview_by_default"] = effect == "write" and any(
             "--execute" in a.option_strings for a in parser._actions
         )
+        surface = SURFACE.get(key)
+        # The same job as a library call and as an MCP tool (Issue #784).
+        node["library"] = surface.library if surface else None
+        node["mcp_tool"] = surface.mcp if surface else None
         return node
     helps = {a.dest: a.help or "" for a in children._choices_actions}
     node["commands"] = [

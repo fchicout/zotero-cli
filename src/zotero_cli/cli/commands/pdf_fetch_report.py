@@ -1,17 +1,12 @@
 """What `item pdf fetch` says and how it exits once its jobs have run (Issue #729)."""
 
-from typing import Dict, Optional
+from typing import Dict
 
 from zotero_cli.core.exceptions import PartialFailure, ZoteroCliError
-from zotero_cli.core.models import Job
 from zotero_cli.core.services.job_queue_service import JobQueueService
+from zotero_cli.core.services.pdf_fetch_result import pdf_fetch_result
 from zotero_cli.core.utils.terminal_safety import SafeConsole as Console
 from zotero_cli.core.utils.terminal_safety import safe_markup
-
-_REASON_LENGTH = 200
-_ATTACHED = "ATTACHED"
-_FAILED = "FAILED"
-_RETRY = "RETRY"
 
 
 def report_pdf_fetch(console: Console, queue: JobQueueService, jobs: Dict[str, int]) -> None:
@@ -20,11 +15,10 @@ def report_pdf_fetch(console: Console, queue: JobQueueService, jobs: Dict[str, i
     attached = 0
     will_retry = False
     for key, job_id in jobs.items():
-        job = queue.get_job(job_id)
-        status, detail = _outcome(job)
-        attached += status == _ATTACHED
-        will_retry = will_retry or (job is not None and job.status == _RETRY)
-        line = f"{key}  {status}  {detail}"
+        result = pdf_fetch_result(key, job_id, queue.get_job(job_id))
+        attached += result.attached
+        will_retry = will_retry or result.will_retry
+        line = f"{key}  {result.status}  {result.detail}"
         console.print(safe_markup(line), soft_wrap=True)
 
     missing = len(jobs) - attached
@@ -41,17 +35,3 @@ def report_pdf_fetch(console: Console, queue: JobQueueService, jobs: Dict[str, i
     if attached:
         raise PartialFailure(message)
     raise ZoteroCliError(message)
-
-
-def _outcome(job: Optional[Job]) -> tuple[str, str]:
-    if job is None:
-        return _FAILED, "the job is gone from the queue"
-    if job.status == "COMPLETED":
-        method = job.payload.get("result", {}).get("method")
-        return _ATTACHED, f"via {method}" if method else ""
-    if job.status not in (_RETRY, _FAILED):
-        return "PENDING", "not processed in this run"
-    reason = " ".join((job.last_error or "unknown error").removeprefix("Errors: ").split())
-    if len(reason) > _REASON_LENGTH:
-        reason = reason[: _REASON_LENGTH - 3] + "..."
-    return _FAILED, reason

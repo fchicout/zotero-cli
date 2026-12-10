@@ -26,9 +26,7 @@ FILE_SIZE_BASELINE: Dict[str, int] = {}
 FUNCTION_SIZE_BASELINE = {
     "cli/commands/init_cmd.py::execute": 145,
     "cli/commands/item_inspect.py::execute": 132,
-    "cli/commands/report_cmd.py::_handle_attachments": 101,
     "cli/commands/search_cmd.py::execute": 127,
-    "cli/commands/system_cmd.py::_handle_jobs": 102,
     "core/services/resolvers/bdtd.py::resolve": 106,
     "infra/sqlite_repo.py::_fetch_items_with_filter": 111,
 }
