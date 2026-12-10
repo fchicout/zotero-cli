@@ -21,6 +21,8 @@ _S = "zotero_cli.core.services"
 _DELETES = "not offered: deletes for good"
 _WRITES_A_PATH = "not offered: writes a path the caller chooses"
 _READS_A_PATH = "not offered: reads a path the caller chooses"
+_CONFIGURES_CLIENT = "not offered: it configures other programs, not the library"
+_INSTALL = "zotero_cli.infra.mcp_install:McpInstaller.plan"
 
 
 @dataclass(frozen=True)
@@ -193,6 +195,18 @@ SURFACE: Dict[str, Surface] = {
     ),
     "schema": Surface("zotero_cli.cli.schema:build_schema", "describe_cli"),
     "serve": Surface("zotero_cli.api.main:create_app", note="is itself a server (HTTP)"),
+    "mcp install claude": Surface(
+        _INSTALL,
+        note=_CONFIGURES_CLIENT,
+    ),
+    "mcp install opencode": Surface(
+        _INSTALL,
+        note=_CONFIGURES_CLIENT,
+    ),
+    "mcp install agy": Surface(
+        _INSTALL,
+        note=_CONFIGURES_CLIENT,
+    ),
     "mcp serve": Surface(
         "zotero_cli.infra.mcp_server:build_server", note="is itself the MCP server"
     ),

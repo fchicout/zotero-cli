@@ -41,6 +41,9 @@ This page says, for every command, which library call does the job and which MCP
 | `item transfer` | write | `zotero_cli.core.services.transfer_service : TransferService.transfer_item` | not offered: crosses libraries and can delete the source |
 | `item trash` | write | `zotero_cli.core.interfaces : ItemRepository.trash_item` | `trash_item` |
 | `item update` | write | `zotero_cli.core.interfaces : ItemRepository.update_item` | `update_item` |
+| `mcp install agy` | local | `zotero_cli.infra.mcp_install : McpInstaller.plan` | not offered: it configures other programs, not the library |
+| `mcp install claude` | local | `zotero_cli.infra.mcp_install : McpInstaller.plan` | not offered: it configures other programs, not the library |
+| `mcp install opencode` | local | `zotero_cli.infra.mcp_install : McpInstaller.plan` | not offered: it configures other programs, not the library |
 | `mcp serve` | read | `zotero_cli.infra.mcp_server : build_server` | is itself the MCP server |
 | `report attachments` | read | `zotero_cli.core.services.library_report_service : LibraryReportService.attachments` | `get_attachment_report` |
 | `report audit` | read | `zotero_cli.core.services.integrity_service : IntegrityService.audit_collection` | `audit_collection` |

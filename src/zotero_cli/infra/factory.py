@@ -14,6 +14,8 @@ from zotero_cli.infra.resolver_factory import ResolverFactory
 from zotero_cli.infra.service_factory import ServiceFactory
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from zotero_cli.core.interfaces import (
         PDFResolver,
         ZoteroGateway,
@@ -56,6 +58,7 @@ if TYPE_CHECKING:
     from zotero_cli.infra.hal_api import HALAPIClient
     from zotero_cli.infra.ieee_csv_lib import IeeeCsvLibGateway
     from zotero_cli.infra.inspire_hep_api import InspireHEPAPIClient
+    from zotero_cli.infra.mcp_install import McpInstaller, ServerCommand
     from zotero_cli.infra.openalex_api import OpenAlexAPIClient
     from zotero_cli.infra.pubmed_api import PubMedAPIClient
     from zotero_cli.infra.ris_lib import RisLibGateway
@@ -288,6 +291,32 @@ class GatewayFactory:
         describe_cli: Callable[[Optional[List[str]]], Dict[str, Any]], force_user: bool = False
     ) -> "AgentTools":
         return ServiceFactory.get_agent_tools(describe_cli, force_user)
+
+    @staticmethod
+    def get_mcp_installer() -> "McpInstaller":
+        """Configures the MCP server in an AI client (`mcp install`)."""
+        from pathlib import Path
+
+        from zotero_cli.infra.mcp_install import McpInstaller
+
+        return McpInstaller(Path.home(), Path.cwd())
+
+    @staticmethod
+    def mcp_server_command(
+        allow_write: bool = False,
+        offline: bool = False,
+        config_path: Optional["Path"] = None,
+        force_user: bool = False,
+    ) -> "ServerCommand":
+        """The command line a client starts the MCP server with."""
+        from zotero_cli.infra.mcp_install import server_command
+
+        return server_command(
+            allow_write=allow_write,
+            offline=offline,
+            config_path=config_path,
+            force_user=force_user,
+        )
 
     @staticmethod
     def get_agent_write_tools(force_user: bool = False) -> "AgentWriteTools":
