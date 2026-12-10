@@ -66,6 +66,8 @@ This page says, for every command, which library call does the job and which MCP
 | `tag add` | write | `zotero_cli.core.services.tag_service : TagService.add_tags_to_item` | `add_tags` |
 | `tag list` | read | `zotero_cli.core.services.tag_service : TagService.list_tags` | `list_tags` |
 | `tag purge` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_tags` | not offered: deletes for good |
+| `tag remove` | write | `zotero_cli.core.services.tag_service : TagService.remove_tags` | not offered: it removes data (re-adding needs the original list) |
+| `tag rename` | write | `zotero_cli.core.services.tag_service : TagService.rename_tags` | not offered: it rewrites tags across many items |
 <!-- interface-matrix:end -->
 
 "Effect" is the command's effect in `zotero-cli schema`: `read` changes nothing, `local` writes only a local file or setting, `write` changes the library (and previews first unless `--execute` is passed). A dash in the MCP column means no tool offers the command; the MCP server today has read tools only (see [commands/mcp.md](commands/mcp.md)).

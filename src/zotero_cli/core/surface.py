@@ -114,6 +114,14 @@ SURFACE: Dict[str, Surface] = {
     "search": Surface(f"{_S}.search_service:SearchService.search", "search_items"),
     "tag list": Surface(f"{_S}.tag_service:TagService.list_tags", "list_tags"),
     "tag add": Surface(f"{_S}.tag_service:TagService.add_tags_to_item", "add_tags"),
+    "tag remove": Surface(
+        f"{_S}.tag_service:TagService.remove_tags",
+        note="not offered: it removes data (re-adding needs the original list)",
+    ),
+    "tag rename": Surface(
+        f"{_S}.tag_service:TagService.rename_tags",
+        note="not offered: it rewrites tags across many items",
+    ),
     "tag purge": Surface(f"{_S}.purge_service:PurgeService.purge_tags", note=_DELETES),
     "storage checkout": Surface(
         f"{_S}.storage_service:StorageService.checkout_items",
