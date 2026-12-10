@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+### 🐛 Fixed
+- **A search can be limited to a publication window and to languages (#799):** `QuerySpec` takes `year_from`, `year_to` (inclusive, either may be left open) and `languages` (lower-case ISO 639-1 codes), validated like the other parts. A provider reports which limit it applied with `applied_limits(spec)`; `strict_limits=True` raises `Unsupported` for one it cannot apply, and the default builds the question without it. `with_limits`, `attach_limits` and `split_limits` are the helpers the dialects share. `docs/PROVIDERS.md` has `years` and `languages` columns; each source starts applying them in its own issue (#800 to #809).
+
+
 ## [4.5.0] - 2026-12-09
 
 A minor release: zotero-cli is now explicitly one program with three interfaces, the command line, the Python library and MCP, kept in parity. Every command names its library call (`docs/INTERFACES.md`), the MCP server has 16 read tools and, only with `mcp serve --allow-write`, 15 write tools that preview unless `execute=true`, and `mcp install claude|opencode|agy` configures the server in each client. Also new: `tag remove` and `tag rename`, and a fix that stops `safe_async_get` carrying credentials to another origin on a redirect.
