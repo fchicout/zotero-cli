@@ -35,6 +35,10 @@ graph TD
 
 The application follows a **Hexagonal Architecture** (Ports & Adapters) variant.
 
+### Three interfaces, one implementation
+
+The CLI, the Python library and the MCP server are three faces of the same code, and a capability is not finished until it is on all three. The work lives once, in `core/services/`; `cli/` parses and formats; `AgentTools` and `AgentWriteTools` (`core/services/agent_tools.py`, `agent_write_tools.py`) offer the same calls to an AI client through `infra/mcp_server.py`. `core/surface.py` records, for every command, its library entry point and its MCP tool (or why there is none), `docs/INTERFACES.md` is generated from it, and a test keeps all three true. See [INTERFACES.md](INTERFACES.md).
+
 ### Layers
 
 1.  **CLI Layer (`zotero_cli.cli`)**

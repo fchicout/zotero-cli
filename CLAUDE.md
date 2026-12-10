@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`zotero-cli` is a Python CLI (`zotero-cli` entry point, Python 3.11+). Its product purpose is **managing a Zotero library from the command line** for scripting, automation and LLM-assisted workflows: that framing leads the README and all user-facing positioning. It covers items, collections, tags, storage, import/export, search (including full text), machine-readable output (`schema`, `ndjson`/`keys` formats), a read-only MCP server and a local FastAPI bridge server. The systematic-review workflow (`slr`, SDB notes) and `rag` were removed in 4.0.0: applications built on zotero-cli own that workflow.
+`zotero-cli` is a Python CLI (`zotero-cli` entry point, Python 3.11+). Its product purpose is **managing a Zotero library from the command line** for scripting, automation and LLM-assisted workflows: that framing leads the README and all user-facing positioning. It covers items, collections, tags, storage, import/export, search (including full text), machine-readable output (`schema`, `ndjson`/`keys` formats), an MCP server (read tools, plus opt-in write tools with `--allow-write`) and a local FastAPI bridge server. It is one software with three interfaces, the CLI, the Python library and MCP, and keeps them in parity (see "Interface parity" below). The systematic-review workflow (`slr`, SDB notes) and `rag` were removed in 4.0.0: applications built on zotero-cli own that workflow.
 
 ## Commands
 
@@ -76,6 +76,17 @@ Hexagonal (Ports & Adapters) layering under `src/zotero_cli/`:
 
 Enrichment queries multiple external sources in parallel and merges results (see `docs/ARCHITECTURE.md`'s sequence diagram): `MetadataAggregatorService` fans out to whichever provider clients are configured (Semantic Scholar, CrossRef, Unpaywall, OpenAlex, PubMed, etc.) and merges/deduplicates the results into a single `ResearchPaper`. New metadata providers generally follow the same shape: an `infra/<name>_api.py` client + registration in `GatewayFactory.get_metadata_aggregator` — but a provider with a strict external rate limit or that's meant as an opt-in, explicit-search source rather than an always-on lookup fan-out member (e.g. `core_api.py`, gated behind a paid-tier-adjacent free API key with a 3,000 req/month cap) should skip aggregator registration and only get a standalone `GatewayFactory.get_<name>_client()` getter instead (Issue #190).
 
+## Interface parity (a mandate)
+
+zotero-cli is one software with **three faces**: the CLI, the Python library, and an MCP server for AI clients (Claude Code, opencode, agy). Every capability must exist on all three, and a gap is treated as a bug, not as a later improvement. A feature is **done** only when:
+
+1. **Library:** the work is an engineered call in `core/services/` (data in, data out, narrow interfaces from `core/interfaces.py`, no printing, no `argparse`), reachable from `GatewayFactory`.
+2. **CLI:** the command only parses arguments, calls that function and formats the result. It does not hold the logic.
+3. **MCP:** an `AgentTools` (read) or `AgentWriteTools` (opt-in write, `mcp serve --allow-write`) tool offers the same call, **or** `core/surface.py` records why not. The accepted reasons are: it deletes for good; it reads or writes a path the caller chooses; it changes local state (queue, config); it is a server or setup command. Anything else is offered.
+4. **The table:** `core/surface.py` has a row for the command (library entry point, MCP tool or reason); `docs/INTERFACES.md` is generated from it and `tests/unit/core/test_surface.py` fails when a command lacks a row, an entry point does not import, or a named tool does not exist.
+
+Rules that follow from it: write tools preview by default (`--execute` on the CLI, `execute=true` over MCP) and say what they changed; destructive commands are never offered over MCP; text from a library is untrusted and capped before it reaches a client (`clean()`); `mcp install claude|opencode|agy` configures the server in each client, so a new client is one more installer, not a new document. See `docs/INTERFACES.md`.
+
 ## Development Process
 
 Documented in full in `CONTRIBUTING.md` (the checks, tests, destructive-commands policy, pull requests) and `docs/COMPATIBILITY.md` (SemVer, deprecation, release trains). Key points relevant to code changes:
@@ -83,6 +94,7 @@ Documented in full in `CONTRIBUTING.md` (the checks, tests, destructive-commands
 - Branch naming: `feat/<issue-id>-<slug>`, `fix/...`, `chore/...`.
 - Before committing, code must pass the full gate: `ruff check .`, `ruff format --check .`, `mypy .`, `bandit -r src/`, the `pip-audit` dependency audit, `pytest tests/unit`, and any relevant integration/e2e tests.
 - Commit style: `type(scope): description (Issue #ID)`.
+- A new or changed capability follows the interface-parity mandate above: library call, CLI command, MCP tool or a recorded reason, and a row in `core/surface.py`.
 - If a change touches CLI args or workflow, update `README.md`'s command table, `docs/commands/*.md`, and `docs/help_specs/*.md` (and Mermaid diagrams if flow changed) — these command docs are also asserted against by `tests/docs`. `pytest tests/docs` only exercises real checks if `zotero_cli.cli.main` has been imported in-process (it registers every CLI command as a side effect); the test file handles this itself, so just running `pytest tests/docs` is enough. For a deliberate whole-tree documentation sweep rather than a single PR's own slice, follow `docs/DOC_CONSISTENCY_PROTOCOL.md`.
 - Version bumps touch both `pyproject.toml` and `src/zotero_cli/__init__.py` (SonarQube follows `pyproject.toml` through the CI workflow; don't set `sonar.projectVersion` anywhere, and every SonarQube analysis, CI or a local reproduction, must be given the real `pyproject.toml` version, never a label or a branch name); changelog entries go in `CHANGELOG.md`. Pushing the `vX.Y.Z` tag publishes to PyPI as **`zotero-command-line`** (the `zotero-cli` name there belongs to an unrelated 2016 project), so the tag must match `pyproject.toml`'s version exactly or the `publish-pypi` job fails.
 
@@ -90,7 +102,7 @@ Documented in full in `CONTRIBUTING.md` (the checks, tests, destructive-commands
 
 `tests/e2e` (hits real external APIs/live Zotero state) and `zotero-cli serve` (binds a read-only HTTP server over the live library — see `src/zotero_cli/api/`) must **always** require explicit, in-the-moment human invocation. Never run either from an autonomous loop, a scheduled/cron-triggered agent, a git hook, or any other unattended trigger — only when a human directly asks for it in the current turn. `tests/unit` and `tests/docs` have no such restriction. If a hook or automation surface is ever added to this repo, it must not expand to cover `tests/e2e` or `serve` without the user explicitly widening this rule.
 
-`zotero-cli mcp serve` (the read-only MCP server for AI clients, over stdin/stdout, optional `mcp` extra) is started by a user's client configuration and follows the same rule: never start it from an agent, a hook or a schedule working on this repository. Its tests use the SDK's in-memory client, not a process.
+`zotero-cli mcp serve` (the MCP server for AI clients, read-only unless `--allow-write`, over stdin/stdout, optional `mcp` extra) is started by a user's client configuration and follows the same rule: never start it from an agent, a hook or a schedule working on this repository. Its tests use the SDK's in-memory client, not a process.
 
 `serve` is read-only and binds to loopback by default; a non-loopback bind needs `--allow-remote` and then requires a bearer token (v2.8.12). The boundary still matters: an autonomous process that started it unattended could expose the live Zotero library's contents to anything reaching the bound host.
 

@@ -18,3 +18,14 @@ body:
     id: alternatives
     attributes:
       label: What do you do today instead?
+  - type: dropdown
+    id: interfaces
+    attributes:
+      label: Which interfaces should have it?
+      description: zotero-cli is a command line, a Python library and an MCP server for AI clients, and a feature belongs on all three. Unless there is a reason not to (it deletes for good, takes a path you choose, changes local state, or is a server), choose all three.
+      options:
+        - All three (CLI, Python library and MCP)
+        - CLI and library only (say why in the first box)
+        - Not sure
+    validations:
+      required: true
