@@ -9,9 +9,13 @@ from zotero_cli.core.models import ProviderUsage, ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_LANGUAGES,
+    LIMIT_YEARS,
     QuerySpec,
+    attach_limits,
     combine,
     quote,
+    split_limits,
 )
 from zotero_cli.core.utils.normalization import strip_doi_prefix
 from zotero_cli.infra.base_api_client import is_not_found
@@ -23,9 +27,23 @@ logger = logging.getLogger(__name__)
 _TITLE_ABSTRACT_FILTER = "title_and_abstract.search:"
 
 
+def _year_range(spec: QuerySpec) -> str:
+    """OpenAlex's `publication_year` filter: `2020-2024`, `>2019` or `<2025` (a bound is
+    exclusive in the open forms)."""
+    if spec.year_from is not None and spec.year_to is not None:
+        return f"{spec.year_from}-{spec.year_to}"
+    if spec.year_from is not None:
+        return f">{spec.year_from - 1}"
+    return f"<{(spec.year_to or 0) + 1}"
+
+
 class OpenAlexAPIClient(PagedSearchClient, MetadataProvider):
     provider_name = "OpenAlex"
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    # Both are `filter` expressions (Issue #800). The language is detected by OpenAlex from the
+    # text and some works have none, so a language limit leaves those out.
+    supported_limits = frozenset({LIMIT_YEARS, LIMIT_LANGUAGES})
+    limit_notes = {LIMIT_LANGUAGES: "detected from the text; works with none are left out"}
     # OpenAlex's max results per page (https://api.openalex.org/works?per-page=N)
     max_per_page = 200
 
@@ -110,15 +128,31 @@ class OpenAlexAPIClient(PagedSearchClient, MetadataProvider):
         """OpenAlex's plain `search` also looks in the full text, which arXiv and most sources
         do not. `title_and_abstract.search:` is a filter that limits it (Issue #753): a query
         that starts with it is sent as that filter, the rest as a plain search."""
+        self.enforce_limits(spec)
         words = combine(spec, quote)
-        return f"{_TITLE_ABSTRACT_FILTER}{words}" if spec.fields == FIELDS_TITLE_ABSTRACT else words
+        question = (
+            f"{_TITLE_ABSTRACT_FILTER}{words}" if spec.fields == FIELDS_TITLE_ABSTRACT else words
+        )
+        applied = self.applied_limits(spec)
+        filters = []
+        if LIMIT_YEARS in applied:
+            filters.append(f"publication_year:{_year_range(spec)}")
+        if LIMIT_LANGUAGES in applied:
+            filters.append(f"language:{'|'.join(self.language_values(spec))}")
+        # The limits are filters whatever the scope, so they travel beside the question (#799).
+        return attach_limits(question, filter=",".join(filters))
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False
     ) -> Tuple[str, Dict[str, Any]]:
+        question, limits = split_limits(query)
         params: Dict[str, Any] = (
-            {"filter": query} if query.startswith(_TITLE_ABSTRACT_FILTER) else {"search": query}
+            {"filter": question}
+            if question.startswith(_TITLE_ABSTRACT_FILTER)
+            else {"search": question}
         )
+        if limits.get("filter"):
+            params["filter"] = ",".join(filter(None, [params.get("filter"), limits["filter"]]))
         params["per-page"] = limit
         params["page"] = offset // limit + 1
         if count_only:
