@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from zotero_cli.core.interfaces import ZoteroGateway
     from zotero_cli.core.models import LibraryRef
     from zotero_cli.core.services.agent_tools import AgentTools, ReportSources
+    from zotero_cli.core.services.agent_write_tools import AgentWriteTools
     from zotero_cli.core.services.attachment_service import AttachmentService
     from zotero_cli.core.services.backup_service import BackupService
     from zotero_cli.core.services.collection_service import CollectionService
@@ -226,6 +227,39 @@ class ServiceFactory:
             format_bibliography=export.serialize_bibliography,
             describe_cli=describe_cli,
             sources=ServiceFactory.get_report_sources(gateway, force_user),
+        )
+
+    @staticmethod
+    def get_agent_write_tools(force_user: bool = False) -> "AgentWriteTools":
+        """The tools behind `mcp serve --allow-write`: they change the library, and preview
+        unless called with execute=true."""
+        from zotero_cli.core.services.agent_write_tools import AgentWriteTools
+        from zotero_cli.core.strategies import (
+            ArxivImportStrategy,
+            DoiImportStrategy,
+            SearchableProviderImportStrategy,
+        )
+
+        gateway = RepositoryFactory.get_zotero_gateway(force_user=force_user)
+        aggregator = MetadataClientFactory.get_metadata_aggregator()
+        arxiv = ArxivImportStrategy(MetadataClientFactory.get_arxiv_gateway())
+        s2 = SearchableProviderImportStrategy(MetadataClientFactory.get_semantic_scholar_client())
+        bdtd = SearchableProviderImportStrategy(MetadataClientFactory.get_bdtd_client())
+        doi = DoiImportStrategy(aggregator)
+        return AgentWriteTools(
+            items=gateway,
+            collections=gateway,
+            tag_service=ServiceFactory.get_tag_service(force_user=force_user),
+            collection_service=ServiceFactory.get_collection_service(force_user=force_user),
+            importer=ServiceFactory.get_import_service(force_user=force_user),
+            enrichment=ServiceFactory.get_enrichment_service(force_user=force_user),
+            pdf_finder=ServiceFactory.get_pdf_finder_service(force_user=force_user),
+            papers_for_doi=lambda value: list(doi.fetch_papers(value)),
+            papers_for_arxiv=lambda query, limit: list(arxiv.fetch_papers(query, limit=limit)),
+            papers_for_semantic_scholar=lambda query, limit: list(
+                s2.fetch_papers(query, limit=limit)
+            ),
+            papers_for_bdtd=lambda query, limit: list(bdtd.fetch_papers(query, limit=limit)),
         )
 
     @staticmethod

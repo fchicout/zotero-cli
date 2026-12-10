@@ -8,6 +8,7 @@ import pytest
 from zotero_cli.cli.main import build_parser
 from zotero_cli.cli.schema import COMMAND_EFFECTS, build_schema, leaf_paths
 from zotero_cli.core.services.agent_tools import TOOL_COMMANDS
+from zotero_cli.core.services.agent_write_tools import WRITE_TOOL_COMMANDS
 from zotero_cli.core.surface import SURFACE
 
 DOC = Path(__file__).resolve().parents[3] / "docs" / "INTERFACES.md"
@@ -32,31 +33,39 @@ def test_the_library_entry_point_exists(command):
 
 
 def test_every_mcp_tool_named_exists_and_maps_back_to_its_command():
+    tool_commands = {**TOOL_COMMANDS, **WRITE_TOOL_COMMANDS}
     for command, surface in SURFACE.items():
         if surface.mcp is not None:
-            assert surface.mcp in TOOL_COMMANDS, command
-            assert TOOL_COMMANDS[surface.mcp] == command, command
+            assert tool_commands.get(surface.mcp) == command, command
 
 
-def test_a_command_without_an_mcp_tool_says_why_or_is_a_write_command():
+def test_every_mcp_tool_is_in_the_table():
+    named = {s.mcp for s in SURFACE.values() if s.mcp}
+    offered = set(TOOL_COMMANDS) | set(WRITE_TOOL_COMMANDS)
+
+    assert offered - named == {"get_item_text", "get_bibliography"}  # they serve other commands too
+
+
+def test_a_command_without_an_mcp_tool_says_why():
     for command, surface in SURFACE.items():
-        if surface.mcp is None and COMMAND_EFFECTS.get(command) != "write":
-            assert surface.note or command in _READ_COMMANDS_NOT_YET_OFFERED, command
+        if surface.mcp is None:
+            assert surface.note, f"{command}: no MCP tool and no reason"
 
 
-# Read-only commands with no MCP tool and no note yet: write commands that only read a file, and
-# local-state commands, settled with the write tools (Issue #786). This list only shrinks.
-_READ_COMMANDS_NOT_YET_OFFERED = {
-    "collection backup",
-    "collection export",
-    "item export",
-    "item pdf fetch",
-    "system backup",
-    "system jobs retry",
-    "system normalize",
-    "system switch",
-    "init",
-}
+def test_no_destructive_command_is_offered_over_mcp():
+    destructive = {
+        "item delete",
+        "item purge",
+        "item merge",
+        "item pdf strip",
+        "tag purge",
+        "collection delete",
+        "collection clean",
+        "collection purge",
+        "system restore",
+    }
+
+    assert all(SURFACE[command].mcp is None for command in destructive)
 
 
 def test_the_schema_carries_the_library_call_and_the_mcp_tool_of_each_command():

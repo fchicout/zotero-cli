@@ -43,8 +43,8 @@ def test_serve_builds_the_tools_from_the_factories_and_runs_stdio() -> None:
     built: List[Any] = []
     fake_server = MagicMock(spec_set=["run"])
 
-    def build(tools: AgentTools) -> Any:
-        built.append(tools)
+    def build(tools: AgentTools, write_tools: Any = None) -> Any:
+        built.append((tools, write_tools))
         return fake_server
 
     gateway, collections, export, attachments = _factories()
@@ -59,7 +59,9 @@ def test_serve_builds_the_tools_from_the_factories_and_runs_stdio() -> None:
         McpCommand().execute(argparse.Namespace(verb="serve", user=True))
 
     assert len(built) == 1
-    assert isinstance(built[0], AgentTools)
+    tools, write_tools = built[0]
+    assert isinstance(tools, AgentTools)
+    assert write_tools is None  # the library is read-only unless --allow-write is given
     run.assert_called_once_with(fake_server)
     get_gateway.assert_called_once_with(force_user=True)
 
@@ -88,3 +90,29 @@ def test_describe_cli_returns_the_whole_schema_or_one_command() -> None:
 def test_describe_cli_for_an_unknown_command_is_a_usage_error() -> None:
     with pytest.raises(UsageError, match="Unknown command 'nonsense'"):
         describe_cli(["nonsense"])
+
+
+def test_allow_write_builds_the_write_tools_and_hands_them_to_the_server() -> None:
+    built: List[Any] = []
+    sentinel = object()
+
+    def build(tools: AgentTools, write_tools: Any = None) -> Any:
+        built.append(write_tools)
+        return MagicMock(spec_set=["run"])
+
+    gateway, collections, export, attachments = _factories()
+    with (
+        gateway,
+        collections,
+        export,
+        attachments,
+        patch("zotero_cli.infra.mcp_server.build_server", side_effect=build),
+        patch("zotero_cli.infra.mcp_server.run_stdio"),
+        patch(
+            "zotero_cli.infra.factory.GatewayFactory.get_agent_write_tools", return_value=sentinel
+        ) as make,
+    ):
+        McpCommand().execute(argparse.Namespace(verb="serve", user=False, allow_write=True))
+
+    assert built == [sentinel]
+    make.assert_called_once_with(False)

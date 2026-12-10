@@ -30,44 +30,94 @@ SURFACE: Dict[str, Surface] = {
     "collection list": Surface(
         f"{_I}:CollectionRepository.get_all_collections", "list_collections"
     ),
-    "collection create": Surface(f"{_I}:CollectionRepository.create_collection"),
-    "collection rename": Surface(f"{_I}:CollectionRepository.rename_collection"),
-    "collection delete": Surface(f"{_S}.collection_service:CollectionService.delete_collection"),
-    "collection clean": Surface(f"{_S}.collection_service:CollectionService.plan_clean"),
-    "collection purge": Surface(f"{_S}.purge_service:PurgeService.purge_collection_assets"),
-    "collection backup": Surface(f"{_S}.backup_service:BackupService.backup_collection"),
-    "collection export": Surface(f"{_S}.export_service:ExportService.export_collection"),
+    "collection create": Surface(
+        f"{_I}:CollectionRepository.create_collection", "create_collection"
+    ),
+    "collection rename": Surface(
+        f"{_I}:CollectionRepository.rename_collection", "rename_collection"
+    ),
+    "collection delete": Surface(
+        f"{_S}.collection_service:CollectionService.delete_collection",
+        note="not offered: deletes for good",
+    ),
+    "collection clean": Surface(
+        f"{_S}.collection_service:CollectionService.plan_clean",
+        note="not offered: deletes for good",
+    ),
+    "collection purge": Surface(
+        f"{_S}.purge_service:PurgeService.purge_collection_assets",
+        note="not offered: deletes for good",
+    ),
+    "collection backup": Surface(
+        f"{_S}.backup_service:BackupService.backup_collection",
+        note="not offered: writes a path the caller chooses",
+    ),
+    "collection export": Surface(
+        f"{_S}.export_service:ExportService.export_collection",
+        note="not offered: writes a path the caller chooses",
+    ),
     # --- import ---
-    "import file": Surface(f"{_S}.import_service:ImportService.import_papers"),
-    "import arxiv": Surface(f"{_S}.import_service:ImportService.import_papers"),
-    "import doi": Surface(f"{_S}.import_service:ImportService.import_papers"),
-    "import bdtd": Surface(f"{_S}.import_service:ImportService.import_papers"),
-    "import semanticscholar": Surface(f"{_S}.import_service:ImportService.import_papers"),
-    "import manual": Surface(f"{_S}.import_service:ImportService.add_manual_paper"),
+    "import file": Surface(
+        f"{_S}.import_service:ImportService.import_papers",
+        note="not offered: reads a path the caller chooses",
+    ),
+    "import arxiv": Surface(f"{_S}.import_service:ImportService.import_papers", "import_arxiv"),
+    "import doi": Surface(f"{_S}.import_service:ImportService.import_papers", "import_doi"),
+    "import bdtd": Surface(f"{_S}.import_service:ImportService.import_papers", "import_bdtd"),
+    "import semanticscholar": Surface(
+        f"{_S}.import_service:ImportService.import_papers", "import_semantic_scholar"
+    ),
+    "import manual": Surface(
+        f"{_S}.import_service:ImportService.add_manual_paper", "import_manual"
+    ),
     # --- items ---
     "item list": Surface(f"{_I}:CollectionRepository.get_items_in_collection", "list_items"),
     "item inspect": Surface(f"{_I}:ItemRepository.get_item", "get_item"),
     "item annotations": Surface(f"{_I}:AttachmentRepository.get_annotations", "get_annotations"),
-    "item add": Surface(f"{_I}:ItemRepository.create_generic_item"),
-    "item update": Surface(f"{_I}:ItemRepository.update_item"),
-    "item move": Surface(f"{_S}.collection_service:CollectionService.move_item"),
-    "item trash": Surface(f"{_I}:ItemRepository.trash_item"),
-    "item restore": Surface(f"{_I}:ItemRepository.restore_item"),
-    "item delete": Surface(f"{_I}:ItemRepository.delete_item"),
-    "item purge": Surface(f"{_S}.purge_service:PurgeService.purge_item_assets"),
-    "item merge": Surface(f"{_S}.merge_service:MergeService.merge"),
-    "item transfer": Surface(f"{_S}.transfer_service:TransferService.transfer_item"),
-    "item hydrate": Surface(f"{_S}.enrichment_service:EnrichmentService.hydrate"),
-    "item export": Surface(f"{_S}.export_service:ExportService.export_items"),
-    "item pdf fetch": Surface(f"{_S}.pdf_finder_service:PDFFinderService.fetch_pdfs"),
-    "item pdf attach": Surface(f"{_I}:AttachmentRepository.upload_attachment"),
-    "item pdf strip": Surface(f"{_S}.purge_service:PurgeService.purge_item_assets"),
+    "item add": Surface(f"{_I}:ItemRepository.create_generic_item", "add_item"),
+    "item update": Surface(f"{_I}:ItemRepository.update_item", "update_item"),
+    "item move": Surface(f"{_S}.collection_service:CollectionService.move_item", "move_item"),
+    "item trash": Surface(f"{_I}:ItemRepository.trash_item", "trash_item"),
+    "item restore": Surface(f"{_I}:ItemRepository.restore_item", "restore_item"),
+    "item delete": Surface(
+        f"{_I}:ItemRepository.delete_item",
+        note="not offered: deletes for good (trash_item is offered)",
+    ),
+    "item purge": Surface(
+        f"{_S}.purge_service:PurgeService.purge_item_assets", note="not offered: deletes for good"
+    ),
+    "item merge": Surface(
+        f"{_S}.merge_service:MergeService.merge", note="not offered: merges and deletes items"
+    ),
+    "item transfer": Surface(
+        f"{_S}.transfer_service:TransferService.transfer_item",
+        note="not offered: crosses libraries and can delete the source",
+    ),
+    "item hydrate": Surface(f"{_S}.enrichment_service:EnrichmentService.hydrate", "hydrate_item"),
+    "item export": Surface(
+        f"{_S}.export_service:ExportService.export_items",
+        note="not offered: writes a path the caller chooses (get_bibliography formats references)",
+    ),
+    "item pdf fetch": Surface(f"{_S}.pdf_finder_service:PDFFinderService.fetch_pdfs", "fetch_pdf"),
+    "item pdf attach": Surface(
+        f"{_I}:AttachmentRepository.upload_attachment",
+        note="not offered: reads a path the caller chooses",
+    ),
+    "item pdf strip": Surface(
+        f"{_S}.purge_service:PurgeService.purge_item_assets",
+        note="not offered: deletes attachments for good",
+    ),
     # --- search, tags, storage ---
     "search": Surface(f"{_S}.search_service:SearchService.search", "search_items"),
     "tag list": Surface(f"{_S}.tag_service:TagService.list_tags", "list_tags"),
-    "tag add": Surface(f"{_S}.tag_service:TagService.add_tags_to_item"),
-    "tag purge": Surface(f"{_S}.purge_service:PurgeService.purge_tags"),
-    "storage checkout": Surface(f"{_S}.storage_service:StorageService.checkout_items"),
+    "tag add": Surface(f"{_S}.tag_service:TagService.add_tags_to_item", "add_tags"),
+    "tag purge": Surface(
+        f"{_S}.purge_service:PurgeService.purge_tags", note="not offered: deletes for good"
+    ),
+    "storage checkout": Surface(
+        f"{_S}.storage_service:StorageService.checkout_items",
+        note="not offered: moves files to a path the caller chooses",
+    ),
     # --- reports ---
     "report duplicates": Surface(
         f"{_S}.duplicate_service:DuplicateFinder.compare_collections", "find_duplicates"
@@ -94,20 +144,39 @@ SURFACE: Dict[str, Surface] = {
         f"{_S}.selftest:run_selftest",
         note="not offered: it tests the installation, not the library",
     ),
-    "system demo-sandbox": Surface(f"{_S}.sandbox_service:SandboxService.create_sandbox"),
-    "system backup": Surface(f"{_S}.backup_service:BackupService.backup_system"),
+    "system demo-sandbox": Surface(
+        f"{_S}.sandbox_service:SandboxService.create_sandbox",
+        note="not offered: a demonstration, not a tool",
+    ),
+    "system backup": Surface(
+        f"{_S}.backup_service:BackupService.backup_system",
+        note="not offered: writes a path the caller chooses",
+    ),
     "system verify": Surface(
         f"{_S}.verify_service:VerifyService.verify_archive",
         note="not offered: it reads an archive path the caller chooses",
     ),
-    "system restore": Surface(f"{_S}.restore_service:RestoreService.restore_archive"),
-    "system normalize": Surface(
-        "zotero_cli.infra.canonical_csv_lib:CanonicalCsvLibGateway.write_file"
+    "system restore": Surface(
+        f"{_S}.restore_service:RestoreService.restore_archive",
+        note="not offered: restores an archive path the caller chooses, and deletes",
     ),
-    "system switch": Surface("zotero_cli.core.config:ConfigManager.save_group_context"),
+    "system normalize": Surface(
+        "zotero_cli.infra.canonical_csv_lib:CanonicalCsvLibGateway.write_file",
+        note="not offered: reads and writes paths the caller chooses",
+    ),
+    "system switch": Surface(
+        "zotero_cli.core.config:ConfigManager.save_group_context",
+        note="not offered: changes the local configuration, not the library",
+    ),
     "system jobs list": Surface(f"{_S}.job_queue_service:JobQueueService.list_jobs", "list_jobs"),
-    "system jobs retry": Surface(f"{_S}.job_queue_service:JobQueueService.retry_job"),
-    "system jobs run": Surface(f"{_S}.pdf_finder_service:PDFFinderService.process_jobs"),
+    "system jobs retry": Surface(
+        f"{_S}.job_queue_service:JobQueueService.retry_job",
+        note="not offered: local queue state, not the library",
+    ),
+    "system jobs run": Surface(
+        f"{_S}.pdf_finder_service:PDFFinderService.process_jobs",
+        note="not offered: runs the local queue worker",
+    ),
     # --- the program itself ---
     "init": Surface(
         "zotero_cli.core.config:ConfigManager.update_config",

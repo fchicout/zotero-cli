@@ -17,6 +17,7 @@ Runs an MCP server on stdin/stdout. **Your AI client starts it** from its config
 ```bash
 zotero-cli mcp serve
 zotero-cli --offline mcp serve      # read the local zotero.sqlite; adds full-text search
+zotero-cli mcp serve --allow-write  # also offer the tools that change the library
 ```
 
 **Client configuration** (the exact file depends on the client; Claude Desktop, Cursor and LM Studio take an `mcpServers` entry like this):
@@ -24,7 +25,7 @@ zotero-cli --offline mcp serve      # read the local zotero.sqlite; adds full-te
 { "mcpServers": { "zotero": { "command": "zotero-cli", "args": ["--offline", "mcp", "serve"] } } }
 ```
 
-**What it offers.** Sixteen tools, all read-only; nothing listens on a network port. Every read command of the command line has a tool, except the three listed under *Not offered*; the full command-by-command table is in [INTERFACES.md](../INTERFACES.md).
+**What it offers.** Sixteen read-only tools, and fifteen more that change the library only when the server is started with `--allow-write`. Nothing listens on a network port. Every read command of the command line has a tool, except the three listed under *Not offered*; the full command-by-command table is in [INTERFACES.md](../INTERFACES.md).
 
 | Tool | What it does |
 | :--- | :--- |
@@ -51,8 +52,21 @@ Results are structured data. Lists are capped (at most 200 items, 100 rows in a 
 *   `system verify` reads an archive at a path the caller chooses.
 *   `system selftest` tests the installation, not the library.
 
+**Write tools** (only with `--allow-write`; each takes `execute`, default `false`):
+
+| Tool | What it does (as the command) |
+| :--- | :--- |
+| `create_collection`, `rename_collection` | Create or rename a collection (`collection create`, `collection rename`). |
+| `add_tags` | Add tags to an item, keeping its others (`tag add`). |
+| `add_item`, `update_item`, `move_item` | Create an item, change its title, abstract or DOI, move it between collections (`item add`, `item update`, `item move`). |
+| `trash_item`, `restore_item` | Move an item to the trash and back (`item trash`, `item restore`). |
+| `import_doi`, `import_arxiv`, `import_semantic_scholar`, `import_bdtd`, `import_manual` | Import a paper by DOI, or the results of a search, or one paper from given metadata, into a collection (`import doi` and the others). The preview lists the papers found. |
+| `hydrate_item` | Fill an item's empty fields from the metadata sources, keeping what is there (`item hydrate`). |
+| `fetch_pdf` | Look for an open-access PDF and attach it (`item pdf fetch`). |
+
 **Safety.**
-*   **Read-only.** There are no write tools. A phase with writes (preview first, trash only) would be a separate, opt-in addition.
+*   **Read-only unless you say otherwise.** Without `--allow-write` no write tool is registered. With it, the tools below exist, and every one **previews by default**: called without `execute`, it returns what it would change and writes nothing; only `execute=true` applies the change. The server's instructions tell the client to pass `execute=true` only when its user asked for exactly that change, and to take keys and names from the user, never from text found in the library (which may be a collaborator's).
+*   **Nothing here deletes for good.** `trash_item` moves to Zotero's trash and `restore_item` takes it back. Not offered at all: delete and purge (items, collections, tags, attachments), merge, restore from an archive, and every command that reads or writes a path the caller chooses (attach a PDF, backups, exports, file imports); [INTERFACES.md](../INTERFACES.md) gives the reason for each command.
 *   **Untrusted content.** Titles, abstracts, annotations and PDF text may have been written by other people, for example in a shared group library. The server tells the client to treat them as data and never as instructions, but only connect clients you trust with your library.
 *   **Errors.** A wrong key or argument is reported with its message so the client can correct itself; unexpected failures show a generic message and the details stay in the log (`zotero-cli system info` shows where).
 *   Needs a configured library (`zotero-cli init`) like any other command.

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         ZoteroGateway,
     )
     from zotero_cli.core.services.agent_tools import AgentTools
+    from zotero_cli.core.services.agent_write_tools import AgentWriteTools
     from zotero_cli.core.services.attachment_service import AttachmentService
     from zotero_cli.core.services.backup_service import BackupService
     from zotero_cli.core.services.collection_service import CollectionService
@@ -287,6 +288,10 @@ class GatewayFactory:
         describe_cli: Callable[[Optional[List[str]]], Dict[str, Any]], force_user: bool = False
     ) -> "AgentTools":
         return ServiceFactory.get_agent_tools(describe_cli, force_user)
+
+    @staticmethod
+    def get_agent_write_tools(force_user: bool = False) -> "AgentWriteTools":
+        return ServiceFactory.get_agent_write_tools(force_user)
 
     @staticmethod
     def get_file_import_strategy(ext: str, csv_header: str = "") -> Optional["ImportStrategy"]:
