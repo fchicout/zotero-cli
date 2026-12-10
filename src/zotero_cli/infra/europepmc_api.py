@@ -11,10 +11,14 @@ from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_LANGUAGES,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
+from zotero_cli.core.utils.languages import ISO3_BIBLIOGRAPHIC
 from zotero_cli.infra.base_api_client import REQUEST_ERRORS
 from zotero_cli.infra.paged_search import PagedSearchClient
 
@@ -24,6 +28,8 @@ _TAGS = re.compile(r"<[^>]+>")
 class EuropePMCAPIClient(PagedSearchClient, MetadataProvider):
     provider_name = "Europe PMC"
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    supported_limits = frozenset({LIMIT_YEARS, LIMIT_LANGUAGES})
+    language_codes = ISO3_BIBLIOGRAPHIC  # `LANG:` takes ISO 639-2/B ("eng", "fre", "ger")
     # Its `pageSize` allows 1,000, but a smaller page keeps each answer light.
     max_per_page = 100
 
@@ -31,7 +37,10 @@ class EuropePMCAPIClient(PagedSearchClient, MetadataProvider):
         super().__init__(base_url="https://www.ebi.ac.uk/europepmc/webservices/rest")
 
     def build_query(self, spec: QuerySpec) -> str:
-        """Europe PMC's dialect: `TITLE:` and `ABSTRACT:` limit a term to those fields."""
+        """Europe PMC's dialect: `TITLE:` and `ABSTRACT:` limit a term to those fields, and the
+        limits are fielded terms ANDed to the question (Issue #809): `PUB_YEAR:[2020 TO 2024]`
+        (`*` for an open end) and `LANG:eng`, several languages as `(LANG:eng OR LANG:por)`."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
@@ -39,7 +48,16 @@ class EuropePMCAPIClient(PagedSearchClient, MetadataProvider):
                 return f"TITLE:{word} OR ABSTRACT:{word}"
             return word
 
-        return combine(spec, term_expression)
+        applied = self.applied_limits(spec)
+        clauses = []
+        if LIMIT_YEARS in applied:
+            low = "*" if spec.year_from is None else spec.year_from
+            high = "*" if spec.year_to is None else spec.year_to
+            clauses.append(f"PUB_YEAR:[{low} TO {high}]")
+        if LIMIT_LANGUAGES in applied:
+            codes = [f"LANG:{code}" for code in self.language_values(spec)]
+            clauses.append(codes[0] if len(codes) == 1 else f"({' OR '.join(codes)})")
+        return with_limits(combine(spec, term_expression), clauses)
 
     def get_paper_metadata(self, identifier: str) -> Optional[ResearchPaper]:
         """The record for a DOI (or a PMID), or None when Europe PMC has none."""
