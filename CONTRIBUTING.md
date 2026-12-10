@@ -75,16 +75,16 @@ Every command that deletes, or changes many items at once, follows one policy:
 
 ## Pull requests
 
-- Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`, `docs/<issue>-<slug>`.
+- Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`, `docs/<issue>-<slug>`. They branch from `develop` and their pull request targets `develop` (the default branch); a `hotfix/<issue>-<slug>` branches from `main` instead (see "How releases work").
 - Commit messages: `type(scope): description (Issue #123)`, for example `fix(merge): keep duplicates whose children failed to move (Issue #549)`.
 - Keep a pull request to one concern. Link the issue; say what you ran. The pull request template has the checklist.
 - A bug fix should come with a test that fails without the fix.
 
 ## How releases work
 
-zotero-cli follows [Semantic Versioning](https://semver.org/); [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) says what counts as the public interface and how deprecations work. Work ships in trains: patch releases first, then the next minor, then the next major, and `main` is always the next release. Issues carry a `semver: patch|minor|major` label and a milestone for the version that will carry them; maintainers decide which train a change belongs to, so a feature may wait for the next minor.
+zotero-cli follows [Semantic Versioning](https://semver.org/); [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) says what counts as the public interface and how deprecations work. Work ships in trains: patch releases first, then the next minor, then the next major, and `develop` is always the next release. Issues carry a `semver: patch|minor|major` label and a milestone for the version that will carry them; maintainers decide which train a change belongs to, so a feature may wait for the next minor.
 
-Maintainers cut a release with a version-bump pull request (`pyproject.toml`, `src/zotero_cli/__init__.py`, `uv.lock`'s own version line, and `CHANGELOG.md`), then tag `vX.Y.Z` on `main` (a patch release of an older line is tagged on its `release/X.Y.x` branch instead; the release workflow accepts a tag on either); the tag triggers the release workflow (binaries, GitHub release, PyPI as `zotero-command-line`).
+Maintainers cut a release with a version-bump pull request (`pyproject.toml`, `src/zotero_cli/__init__.py`, `uv.lock`'s own version line, and `CHANGELOG.md`), then a pull request from `develop` to `main` (merged with a merge commit, not squashed, so `develop` stays an ancestor of `main`), then tag `vX.Y.Z` on `main` (a patch release of an older line is tagged on its `release/X.Y.x` branch instead; the release workflow accepts a tag on either); the tag triggers the release workflow (binaries, GitHub release, PyPI as `zotero-command-line`).
 
 ## License
 

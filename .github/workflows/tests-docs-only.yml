@@ -18,7 +18,7 @@ name: Run Unit Tests
 # the command tree (Issue #386) - they need no network, config or dev extras.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
     paths:
       - '**.md'
       - 'docs/**'
