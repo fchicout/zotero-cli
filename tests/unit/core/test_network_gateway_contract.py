@@ -15,6 +15,7 @@ from zotero_cli.core.utils.url_safety import UnsafeURLError
 
 HOME = "http://93.184.216.34"
 OTHER = "http://8.8.8.8"
+UA = "User-Agent"
 CREDENTIALS = [
     "Authorization",
     "X-API-Key",
@@ -211,10 +212,10 @@ async def test_requests_say_who_they_are(make_gateway):
     gateway, wire = make_gateway(lambda request: httpx.Response(200))
 
     await gateway.get(f"{HOME}/x")
-    await gateway.get(f"{HOME}/x", headers={"User-Agent": "mine/1"})
+    await gateway.get(f"{HOME}/x", headers={UA: "mine/1"})
 
-    assert wire.seen[0].headers["User-Agent"].startswith("zotero-cli")
-    assert wire.seen[1].headers["User-Agent"] == "mine/1"
+    assert wire.seen[0].headers[UA].startswith("zotero-cli")
+    assert wire.seen[1].headers[UA] == "mine/1"
 
 
 @pytest.mark.anyio
