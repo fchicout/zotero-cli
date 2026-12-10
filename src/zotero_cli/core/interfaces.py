@@ -266,21 +266,10 @@ class MetadataProvider(ABC):
         pass
 
 
-class SearchableMetadataProvider(ABC):
-    """
-    Optional capability mixin for a MetadataProvider whose underlying API
-    supports free-text/topic search, not just resolving an already-known
-    identifier (Issue #179). Not every MetadataProvider can do this (most
-    of this project's 11 metadata sources are ID-lookup-only), so this is
-    a separate, additionally-inherited interface rather than a method on
-    MetadataProvider itself - mirrors ArxivGateway.search's shape below so
-    callers can treat every searchable source the same way.
-    """
-
-    # The scopes `build_query` can limit a search to: "title_and_abstract" and/or "anywhere"
-    # (the provider's default fields, which may include the full text). A caller reads this to
-    # tell where a source can only search everywhere (Issue #751).
-    query_scopes: ClassVar[FrozenSet[str]] = frozenset({FIELDS_ANYWHERE})
+class QueryLimits:
+    """What a source can do about the year and language limits of a `QuerySpec` (Issue #799). A
+    provider declares `supported_limits` (and, where it needs a word for each language,
+    `language_codes`); `applied_limits`, `language_values` and `enforce_limits` do the rest."""
 
     # Which of {"years", "languages"} this source can limit a search to (Issue #799), the
     # ISO 639-1 codes it can write for a language (None: it takes the code as given), and a note
@@ -314,6 +303,23 @@ class SearchableMetadataProvider(ABC):
                 f"{type(self).__name__} cannot apply the {' and '.join(sorted(missing))} "
                 "limit as asked; drop strict_limits to search without it."
             )
+
+
+class SearchableMetadataProvider(QueryLimits, ABC):
+    """
+    Optional capability mixin for a MetadataProvider whose underlying API
+    supports free-text/topic search, not just resolving an already-known
+    identifier (Issue #179). Not every MetadataProvider can do this (most
+    of this project's 11 metadata sources are ID-lookup-only), so this is
+    a separate, additionally-inherited interface rather than a method on
+    MetadataProvider itself - mirrors ArxivGateway.search's shape below so
+    callers can treat every searchable source the same way.
+    """
+
+    # The scopes `build_query` can limit a search to: "title_and_abstract" and/or "anywhere"
+    # (the provider's default fields, which may include the full text). A caller reads this to
+    # tell where a source can only search everywhere (Issue #751).
+    query_scopes: ClassVar[FrozenSet[str]] = frozenset({FIELDS_ANYWHERE})
 
     @abstractmethod
     def search(
