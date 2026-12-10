@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 ## [Unreleased]
 
 ### 🐛 Fixed
+- **OpenAlex applies the year window and the language limit (#800):** `build_query` writes `publication_year:2020-2024` (or `>2019` / `<2025` for an open end) and `language:en|pt` as `filter` expressions, beside the title-and-abstract scope or a plain search. OpenAlex detects the language from the text, so works with none are left out of a language-limited search. Live, `agile` in the title or abstract: 184,637 works, 57,430 in 2020-2024, 48,921 of those in English.
 - **A search can be limited to a publication window and to languages (#799):** `QuerySpec` takes `year_from`, `year_to` (inclusive, either may be left open) and `languages` (lower-case ISO 639-1 codes), validated like the other parts. A provider reports which limit it applied with `applied_limits(spec)`; `strict_limits=True` raises `Unsupported` for one it cannot apply, and the default builds the question without it. `with_limits`, `attach_limits` and `split_limits` are the helpers the dialects share. `docs/PROVIDERS.md` has `years` and `languages` columns; each source starts applying them in its own issue (#800 to #809).
 
 

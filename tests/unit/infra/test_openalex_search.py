@@ -1,5 +1,7 @@
 """Issue #753: OpenAlex count and search_page, with a title-and-abstract scope; arXiv pacing."""
 
+from typing import Any, Dict
+
 import pytest
 
 from zotero_cli.core.exceptions import RateLimited
@@ -145,3 +147,92 @@ def test_an_arxiv_429_is_rate_limited():
     error = arxiv.HTTPError("https://export.arxiv.org", 0, 429)
 
     assert isinstance(arxiv_lib._unavailable(error), RateLimited)
+
+
+# --- Issue #800: year window and language limits ---------------------------------------------------
+
+from zotero_cli.core.query_spec import FIELDS_ANYWHERE, LIMIT_LANGUAGES, LIMIT_YEARS  # noqa: E402
+
+WINDOW: Dict[str, Any] = {"year_from": 2020, "year_to": 2024}
+
+
+def test_openalex_applies_both_limits():
+    spec = QuerySpec(("agile",), languages=("en",), **WINDOW)
+
+    assert OpenAlexAPIClient().applied_limits(spec) == {LIMIT_YEARS, LIMIT_LANGUAGES}
+
+
+def test_the_years_and_the_language_are_filters_beside_the_scope(seen):
+    client, calls = seen
+    query = client.build_query(QuerySpec(("agile",), languages=("en",), **WINDOW))
+
+    client.count(query)
+
+    assert calls[0]["filter"] == (
+        "title_and_abstract.search:agile,publication_year:2020-2024,language:en"
+    )
+    assert "search" not in calls[0]
+
+
+def test_several_languages_are_an_or_inside_the_filter(seen):
+    client, calls = seen
+
+    client.count(client.build_query(QuerySpec(("agile",), languages=("en", "pt"))))
+
+    assert calls[0]["filter"].endswith(",language:en|pt")
+
+
+@pytest.mark.parametrize(
+    ("limits", "expected"),
+    [
+        ({"year_from": 2020}, "publication_year:>2019"),
+        ({"year_to": 2024}, "publication_year:<2025"),
+        ({"year_from": 2021, "year_to": 2021}, "publication_year:2021-2021"),
+    ],
+)
+def test_an_open_end_uses_openalexs_comparison_form(seen, limits, expected):
+    client, calls = seen
+
+    client.count(client.build_query(QuerySpec(("agile",), **limits)))
+
+    assert calls[0]["filter"].endswith(expected)
+
+
+def test_limits_beside_an_anywhere_search_keep_it_a_plain_search_with_a_filter(seen):
+    client, calls = seen
+    query = client.build_query(QuerySpec(("agile",), fields=FIELDS_ANYWHERE, **WINDOW))
+
+    client.count(query)
+
+    assert calls[0]["search"] == "agile"
+    assert calls[0]["filter"] == "publication_year:2020-2024"
+
+
+def test_a_question_without_limits_is_built_as_before(seen):
+    client, _ = seen
+
+    assert client.build_query(QuerySpec(("agile",))) == "title_and_abstract.search:agile"
+
+
+def test_the_limits_reach_search_and_search_page_too(seen):
+    client, calls = seen
+    query = client.build_query(QuerySpec(("agile",), **WINDOW))
+
+    list(client.search(query, max_results=1))
+    client.search_page(query, max_results=1)
+
+    assert [c["filter"] for c in calls] == [
+        "title_and_abstract.search:agile,publication_year:2020-2024"
+    ] * 2
+
+
+def test_the_language_note_says_works_without_one_are_left_out():
+    assert "left out" in OpenAlexAPIClient.limit_notes[LIMIT_LANGUAGES]
+
+
+def test_a_raw_string_still_works_unchanged(seen):
+    client, calls = seen
+
+    client.count("agile")
+
+    assert calls[0] == {"search": "agile", "per-page": 1, "page": 1, "select": "id"}
