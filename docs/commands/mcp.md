@@ -10,6 +10,29 @@ The standalone binaries don't include it; install from PyPI.
 
 ## Verbs
 
+### `install`
+Configures the MCP server in an AI client so you do not edit its files by hand. Previews unless `--execute` is given.
+
+**Usage:**
+```bash
+zotero-cli mcp install claude                 # preview
+zotero-cli mcp install claude --execute
+zotero-cli mcp install opencode --scope project --allow-write --execute
+zotero-cli mcp install agy --execute
+```
+
+| Client | What it does | Where |
+| :--- | :--- | :--- |
+| `claude` | runs `claude mcp add --scope S NAME -- COMMAND ARGS` (scopes `user`, `project`, `local`) | Claude Code's own configuration |
+| `opencode` | merges `mcp.servers.NAME` (`mcp.NAME` with `enabled` in the older format) | `~/.config/opencode/opencode.json(c)`, or the project's |
+| `agy` | merges `mcpServers.NAME` | `~/.gemini/config/mcp_config.json`, or the project's `.agents/mcp_config.json` |
+
+**Parameters:** `--scope` (default `user`), `--name` (default `zotero`), `--allow-write`, `--force` (replace a server of the same name), `--execute`.
+
+The server's command is the absolute path of `zotero-cli` with this run's `--config`, `--offline` and `--user` carried over. The API key is never written. A changed file is copied first and other servers are kept; a file that is not plain JSON (comments, trailing commas) is not rewritten: the entry to add by hand is printed and the command exits 1.
+
+---
+
 ### `serve`
 Runs an MCP server on stdin/stdout. **Your AI client starts it** from its configuration; you don't run it by hand (stdout carries the protocol, so a terminal only shows that it starts and then waits).
 

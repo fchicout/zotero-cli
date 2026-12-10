@@ -193,6 +193,18 @@ SURFACE: Dict[str, Surface] = {
     ),
     "schema": Surface("zotero_cli.cli.schema:build_schema", "describe_cli"),
     "serve": Surface("zotero_cli.api.main:create_app", note="is itself a server (HTTP)"),
+    "mcp install claude": Surface(
+        "zotero_cli.infra.mcp_install:McpInstaller.plan",
+        note="not offered: it configures other programs, not the library",
+    ),
+    "mcp install opencode": Surface(
+        "zotero_cli.infra.mcp_install:McpInstaller.plan",
+        note="not offered: it configures other programs, not the library",
+    ),
+    "mcp install agy": Surface(
+        "zotero_cli.infra.mcp_install:McpInstaller.plan",
+        note="not offered: it configures other programs, not the library",
+    ),
     "mcp serve": Surface(
         "zotero_cli.infra.mcp_server:build_server", note="is itself the MCP server"
     ),
