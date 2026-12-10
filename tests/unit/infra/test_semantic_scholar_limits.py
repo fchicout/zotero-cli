@@ -53,7 +53,7 @@ def test_without_a_window_there_is_no_year_parameter(client):
 
 
 def test_strict_refuses_a_language_limit(client):
+    strict = QuerySpec(("agile",), fields=FIELDS_ANYWHERE, languages=("en",), strict_limits=True)
+
     with pytest.raises(Unsupported, match="languages"):
-        client.build_query(
-            QuerySpec(("agile",), fields=FIELDS_ANYWHERE, languages=("en",), strict_limits=True)
-        )
+        client.build_query(strict)
