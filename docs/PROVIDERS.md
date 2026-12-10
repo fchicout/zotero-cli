@@ -13,7 +13,7 @@ Kept equal to the code by a test (`tests/unit/core/test_provider_docs.py`). "Loo
 <!-- provider-matrix:begin -->
 | Source | Factory | Lookup by identifier | `search` | `count` | `search_page` | `build_query` limits to | years | languages |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- | :--- |
-| arXiv | `GatewayFactory.get_arxiv_gateway()` | no | yes | yes | yes | title and abstract | no | no |
+| arXiv | `GatewayFactory.get_arxiv_gateway()` | no | yes | yes | yes | title and abstract | yes (the submission date) | no |
 | Semantic Scholar | `GatewayFactory.get_semantic_scholar_client()` | yes | yes | yes | yes | anywhere only | no | no |
 | OpenAlex | `GatewayFactory.get_openalex_client()` | yes | yes | yes | yes | title and abstract | yes | yes (detected from the text; works with none are left out) |
 | PubMed | `GatewayFactory.get_pubmed_client()` | yes | yes | yes | yes | title and abstract | yes | yes |

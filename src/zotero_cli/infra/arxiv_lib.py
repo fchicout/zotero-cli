@@ -4,14 +4,16 @@ from typing import Iterator, List, Tuple
 import arxiv
 
 from zotero_cli.core.exceptions import RateLimited, Unavailable
-from zotero_cli.core.interfaces import ArxivGateway, CountedSearchProvider
+from zotero_cli.core.interfaces import ArxivGateway, CountedSearchProvider, QueryLimits
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
 from zotero_cli.core.utils.host_throttle import HOST_THROTTLE
 from zotero_cli.core.utils.rate_policies import policy_for
@@ -57,12 +59,17 @@ def _unavailable(error: arxiv.HTTPError) -> Unavailable:
 _MAX_PAGE = 2000
 
 
-class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
+class ArxivLibGateway(ArxivGateway, CountedSearchProvider, QueryLimits):
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    # arXiv has no language metadata (Issue #806), and its date is the submission date.
+    supported_limits = frozenset({LIMIT_YEARS})
+    limit_notes = {LIMIT_YEARS: "the submission date"}
 
     def build_query(self, spec: QuerySpec) -> str:
         """arXiv's own dialect: `ti:` and `abs:` limit a term to the title and abstract, `all:`
-        searches every field (Issue #751)."""
+        searches every field (Issue #751). The years are `submittedDate:[202001010000 TO
+        202412312359]`, an open end being `000001010000` or `999912312359` (Issue #806)."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
@@ -70,7 +77,12 @@ class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
                 return f"ti:{word} OR abs:{word}"
             return f"all:{word}"
 
-        return combine(spec, term_expression)
+        clauses = []
+        if LIMIT_YEARS in self.applied_limits(spec):
+            low = "000001010000" if spec.year_from is None else f"{spec.year_from}01010000"
+            high = "999912312359" if spec.year_to is None else f"{spec.year_to}12312359"
+            clauses.append(f"submittedDate:[{low} TO {high}]")
+        return with_limits(combine(spec, term_expression), clauses)
 
     def search(
         self,
