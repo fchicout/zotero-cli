@@ -58,7 +58,9 @@ The application follows a **Hexagonal Architecture** (Ports & Adapters) variant.
     *   **Responsibility:** Implementation of interfaces (Gateways).
     *   **Adapters:**
         *   `ZoteroAPIClient`: Wrapper around `requests` for Zotero.
-        *   `ArxivLibGateway`: Wrapper for `arxiv` package.
+        *   `ArxivLibGateway`: Wrapper for `arxiv` package; its calls share the host throttle.
+        *   `BaseAPIClient` (`base_api_client.py`): HTTP for every metadata source: pacing from the rate-policy table (`core/utils/rate_policies.py`), retries, an optional deadline, and typed failures (`Unavailable`, `RateLimited`, `QuotaExhausted`).
+        *   `PagedSearchClient` (`paged_search.py`): `search`, `count` and `search_page` for a source that answers with a page and a total; `VuFindClient` (`vufind_api.py`) is one, shared by BDTD, OASIS.BR and La Referencia. Reference: [PROVIDERS.md](PROVIDERS.md).
         *   `BibtexLibGateway`: Wrapper for `bibtexparser`.
         *   `RisLibGateway`: Wrapper for `rispy`.
 

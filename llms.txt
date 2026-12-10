@@ -1,0 +1,30 @@
+# zotero-cli
+
+> A command-line tool (and Python library) to read, organize and change a Zotero library without the Zotero app: items, collections, tags, notes, attachments, import, export, search, reports, backup and restore. It talks to the Zotero Web API (personal and group libraries) and can read a local `zotero.sqlite` with `--offline`. Package on PyPI: `zotero-command-line`; command: `zotero-cli`.
+
+## Rules that matter when you drive it
+
+- **Discover the command line from the tool itself:** `zotero-cli schema` prints every command, option, effect (`read`, `local` or `write`) and exit code as JSON. `zotero-cli <noun> <verb> --help` has worked examples.
+- **Output:** data goes to stdout, messages and errors to stderr. `--format json|csv|markdown|ndjson|keys` where a command lists things; `ndjson` and `keys` are for piping.
+- **Destructive commands preview first.** `collection clean`, `collection delete --recursive`, `item delete`, `item merge`, `item hydrate`, `item pdf strip`, `tag purge`, `storage checkout` and `system restore` only show what they would do until you pass `--execute`. Never add `--execute` without the user asking for the change.
+- **Exit codes:** 0 success (an empty result is success), 1 error, 2 usage error, 3 not found, 4 authentication, 5 unavailable (network, service, rate limit), 6 conflict, 7 partial failure, 130 interrupted. Errors are one `Error: ...` line on stderr; `-v` adds the traceback. A failed search or count in a provider is exit 5, never "0 results".
+- **Configuration:** `~/.config/zotero-cli/config.toml` (Linux/macOS) or `%APPDATA%\zotero-cli\config.toml`; environment variables `ZOTERO_API_KEY`, `ZOTERO_LIBRARY_ID`, `ZOTERO_LIBRARY_TYPE`, `ZOTERO_USER_ID`. `zotero-cli init` writes it. Never print or commit API keys.
+- **Do not start servers from an agent:** `zotero-cli serve` (local HTTP API) and `zotero-cli mcp serve` (read-only MCP server) are started by a person or their client configuration.
+
+## Documentation
+
+- [README](README.md): what it does, install, a command table.
+- [User guide](docs/USER_GUIDE.md) and [setup guide](docs/SETUP_GUIDE.md): configuration and everyday tasks.
+- [Command reference](docs/commands/item.md): one file per noun (`item`, `collection`, `tag`, `search`, `import`, `report`, `storage`, `system`, `init`, `serve`, `schema`, `mcp`) in `docs/commands/`; per-verb specs are in `docs/help_specs/`.
+- [Providers](docs/PROVIDERS.md): which external sources can be searched, counted and looked up, how to ask a question (`QuerySpec`), the errors and their attributes, retries, deadline and pacing, Semantic Scholar key lifecycle, and how to add a source.
+- [Data sources](docs/DATA_SOURCES.md): endpoints, terms, request limits per host, query dialects.
+- [Exit codes](docs/EXIT_CODES.md): every exit status.
+- [Compatibility](docs/COMPATIBILITY.md): SemVer, deprecation and release trains.
+- [Architecture](docs/ARCHITECTURE.md): layers (cli, core, infra), metadata aggregation, the job queue.
+- [Changelog](CHANGELOG.md): what changed in each release, including behaviour changes.
+- [Contributing](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md): checks, tests, process and the safety boundaries for automated contributors.
+
+## Optional
+
+- [Use cases](docs/USE_CASES.md), [getting-started tutorial](docs/tutorials/01-getting-started.md), [first search tour](docs/tours/01-first-search.md).
+- [System restore specification](docs/specs/SYSTEM_RESTORE_v1.0.md).

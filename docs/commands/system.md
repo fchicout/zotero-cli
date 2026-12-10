@@ -15,7 +15,7 @@ zotero-cli system info
 ---
 
 ### `groups`
-List all accessible Zotero Groups and their IDs.
+List all accessible Zotero Groups and their IDs. Needs your user ID: `user_id` (or `ZOTERO_USER_ID`), which `init` saves for personal libraries too; with `library_type = "user"` and no `user_id`, the library ID is used.
 
 **Usage:**
 ```bash
@@ -25,7 +25,7 @@ zotero-cli system groups
 ---
 
 ### `check`
-Runs lightweight, read-only connectivity/credential checks against Zotero, Semantic Scholar, Unpaywall, and PubMed/NCBI.
+Runs lightweight, read-only connectivity/credential checks against Zotero, Semantic Scholar, Unpaywall, and PubMed/NCBI. A refused Semantic Scholar key is reported with the reminder that Semantic Scholar removes a key not used for 60 days, and where to request a new one.
 
 **Usage:**
 ```bash
@@ -58,7 +58,7 @@ zotero-cli system demo-sandbox --clean
 
 ### `switch`
 Switch the active library context to a specific Zotero Group.
-This updates the local configuration to point to the selected group's library.
+This updates the local configuration to point to the selected group's library. When the configuration was a personal library, its ID is written down as `user_id` first, so `system groups` keeps working.
 
 **Usage:**
 ```bash
