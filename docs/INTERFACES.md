@@ -9,38 +9,38 @@ This page says, for every command, which library call does the job and which MCP
 <!-- interface-matrix:begin -->
 | Command | Effect | Library entry point (`module : callable`) | MCP tool |
 | :--- | :--- | :--- | :--- |
-| `collection backup` | local | `zotero_cli.core.services.backup_service : BackupService.backup_collection` | - |
-| `collection clean` | write | `zotero_cli.core.services.collection_service : CollectionService.plan_clean` | - |
-| `collection create` | write | `zotero_cli.core.interfaces : CollectionRepository.create_collection` | - |
-| `collection delete` | write | `zotero_cli.core.services.collection_service : CollectionService.delete_collection` | - |
-| `collection export` | local | `zotero_cli.core.services.export_service : ExportService.export_collection` | - |
+| `collection backup` | local | `zotero_cli.core.services.backup_service : BackupService.backup_collection` | not offered: writes a path the caller chooses |
+| `collection clean` | write | `zotero_cli.core.services.collection_service : CollectionService.plan_clean` | not offered: deletes for good |
+| `collection create` | write | `zotero_cli.core.interfaces : CollectionRepository.create_collection` | `create_collection` |
+| `collection delete` | write | `zotero_cli.core.services.collection_service : CollectionService.delete_collection` | not offered: deletes for good |
+| `collection export` | local | `zotero_cli.core.services.export_service : ExportService.export_collection` | not offered: writes a path the caller chooses |
 | `collection list` | read | `zotero_cli.core.interfaces : CollectionRepository.get_all_collections` | `list_collections` |
-| `collection purge` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_collection_assets` | - |
-| `collection rename` | write | `zotero_cli.core.interfaces : CollectionRepository.rename_collection` | - |
-| `import arxiv` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | - |
-| `import bdtd` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | - |
-| `import doi` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | - |
-| `import file` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | - |
-| `import manual` | write | `zotero_cli.core.services.import_service : ImportService.add_manual_paper` | - |
-| `import semanticscholar` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | - |
+| `collection purge` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_collection_assets` | not offered: deletes for good |
+| `collection rename` | write | `zotero_cli.core.interfaces : CollectionRepository.rename_collection` | `rename_collection` |
+| `import arxiv` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | `import_arxiv` |
+| `import bdtd` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | `import_bdtd` |
+| `import doi` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | `import_doi` |
+| `import file` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | not offered: reads a path the caller chooses |
+| `import manual` | write | `zotero_cli.core.services.import_service : ImportService.add_manual_paper` | `import_manual` |
+| `import semanticscholar` | write | `zotero_cli.core.services.import_service : ImportService.import_papers` | `import_semantic_scholar` |
 | `init` | local | `zotero_cli.core.config : ConfigManager.update_config` | the wizard is interactive; a program writes the same keys with ConfigManager |
-| `item add` | write | `zotero_cli.core.interfaces : ItemRepository.create_generic_item` | - |
+| `item add` | write | `zotero_cli.core.interfaces : ItemRepository.create_generic_item` | `add_item` |
 | `item annotations` | read | `zotero_cli.core.interfaces : AttachmentRepository.get_annotations` | `get_annotations` |
-| `item delete` | write | `zotero_cli.core.interfaces : ItemRepository.delete_item` | - |
-| `item export` | local | `zotero_cli.core.services.export_service : ExportService.export_items` | - |
-| `item hydrate` | write | `zotero_cli.core.services.enrichment_service : EnrichmentService.hydrate` | - |
+| `item delete` | write | `zotero_cli.core.interfaces : ItemRepository.delete_item` | not offered: deletes for good (trash_item is offered) |
+| `item export` | local | `zotero_cli.core.services.export_service : ExportService.export_items` | not offered: writes a path the caller chooses (get_bibliography formats references) |
+| `item hydrate` | write | `zotero_cli.core.services.enrichment_service : EnrichmentService.hydrate` | `hydrate_item` |
 | `item inspect` | read | `zotero_cli.core.interfaces : ItemRepository.get_item` | `get_item` |
 | `item list` | read | `zotero_cli.core.interfaces : CollectionRepository.get_items_in_collection` | `list_items` |
-| `item merge` | write | `zotero_cli.core.services.merge_service : MergeService.merge` | - |
-| `item move` | write | `zotero_cli.core.services.collection_service : CollectionService.move_item` | - |
-| `item pdf attach` | write | `zotero_cli.core.interfaces : AttachmentRepository.upload_attachment` | - |
-| `item pdf fetch` | local | `zotero_cli.core.services.pdf_finder_service : PDFFinderService.fetch_pdfs` | - |
-| `item pdf strip` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_item_assets` | - |
-| `item purge` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_item_assets` | - |
-| `item restore` | write | `zotero_cli.core.interfaces : ItemRepository.restore_item` | - |
-| `item transfer` | write | `zotero_cli.core.services.transfer_service : TransferService.transfer_item` | - |
-| `item trash` | write | `zotero_cli.core.interfaces : ItemRepository.trash_item` | - |
-| `item update` | write | `zotero_cli.core.interfaces : ItemRepository.update_item` | - |
+| `item merge` | write | `zotero_cli.core.services.merge_service : MergeService.merge` | not offered: merges and deletes items |
+| `item move` | write | `zotero_cli.core.services.collection_service : CollectionService.move_item` | `move_item` |
+| `item pdf attach` | write | `zotero_cli.core.interfaces : AttachmentRepository.upload_attachment` | not offered: reads a path the caller chooses |
+| `item pdf fetch` | local | `zotero_cli.core.services.pdf_finder_service : PDFFinderService.fetch_pdfs` | `fetch_pdf` |
+| `item pdf strip` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_item_assets` | not offered: deletes attachments for good |
+| `item purge` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_item_assets` | not offered: deletes for good |
+| `item restore` | write | `zotero_cli.core.interfaces : ItemRepository.restore_item` | `restore_item` |
+| `item transfer` | write | `zotero_cli.core.services.transfer_service : TransferService.transfer_item` | not offered: crosses libraries and can delete the source |
+| `item trash` | write | `zotero_cli.core.interfaces : ItemRepository.trash_item` | `trash_item` |
+| `item update` | write | `zotero_cli.core.interfaces : ItemRepository.update_item` | `update_item` |
 | `mcp serve` | read | `zotero_cli.infra.mcp_server : build_server` | is itself the MCP server |
 | `report attachments` | read | `zotero_cli.core.services.library_report_service : LibraryReportService.attachments` | `get_attachment_report` |
 | `report audit` | read | `zotero_cli.core.services.integrity_service : IntegrityService.audit_collection` | `audit_collection` |
@@ -49,23 +49,23 @@ This page says, for every command, which library call does the job and which MCP
 | `schema` | read | `zotero_cli.cli.schema : build_schema` | `describe_cli` |
 | `search` | read | `zotero_cli.core.services.search_service : SearchService.search` | `search_items` |
 | `serve` | read | `zotero_cli.api.main : create_app` | is itself a server (HTTP) |
-| `storage checkout` | write | `zotero_cli.core.services.storage_service : StorageService.checkout_items` | - |
-| `system backup` | local | `zotero_cli.core.services.backup_service : BackupService.backup_system` | - |
+| `storage checkout` | write | `zotero_cli.core.services.storage_service : StorageService.checkout_items` | not offered: moves files to a path the caller chooses |
+| `system backup` | local | `zotero_cli.core.services.backup_service : BackupService.backup_system` | not offered: writes a path the caller chooses |
 | `system check` | read | `zotero_cli.core.services.diagnostics_service : DiagnosticsService.run_checks` | not offered: it contacts third-party services, and every MCP tool is closed-world |
-| `system demo-sandbox` | write | `zotero_cli.core.services.sandbox_service : SandboxService.create_sandbox` | - |
+| `system demo-sandbox` | write | `zotero_cli.core.services.sandbox_service : SandboxService.create_sandbox` | not offered: a demonstration, not a tool |
 | `system groups` | read | `zotero_cli.core.interfaces : ZoteroGateway.get_user_groups` | `list_groups` |
 | `system info` | read | `zotero_cli.infra.environment_info : describe_environment` | `get_environment_info` |
 | `system jobs list` | read | `zotero_cli.core.services.job_queue_service : JobQueueService.list_jobs` | `list_jobs` |
-| `system jobs retry` | local | `zotero_cli.core.services.job_queue_service : JobQueueService.retry_job` | - |
-| `system jobs run` | write | `zotero_cli.core.services.pdf_finder_service : PDFFinderService.process_jobs` | - |
-| `system normalize` | local | `zotero_cli.infra.canonical_csv_lib : CanonicalCsvLibGateway.write_file` | - |
-| `system restore` | write | `zotero_cli.core.services.restore_service : RestoreService.restore_archive` | - |
+| `system jobs retry` | local | `zotero_cli.core.services.job_queue_service : JobQueueService.retry_job` | not offered: local queue state, not the library |
+| `system jobs run` | write | `zotero_cli.core.services.pdf_finder_service : PDFFinderService.process_jobs` | not offered: runs the local queue worker |
+| `system normalize` | local | `zotero_cli.infra.canonical_csv_lib : CanonicalCsvLibGateway.write_file` | not offered: reads and writes paths the caller chooses |
+| `system restore` | write | `zotero_cli.core.services.restore_service : RestoreService.restore_archive` | not offered: restores an archive path the caller chooses, and deletes |
 | `system selftest` | read | `zotero_cli.core.services.selftest : run_selftest` | not offered: it tests the installation, not the library |
-| `system switch` | local | `zotero_cli.core.config : ConfigManager.save_group_context` | - |
+| `system switch` | local | `zotero_cli.core.config : ConfigManager.save_group_context` | not offered: changes the local configuration, not the library |
 | `system verify` | read | `zotero_cli.core.services.verify_service : VerifyService.verify_archive` | not offered: it reads an archive path the caller chooses |
-| `tag add` | write | `zotero_cli.core.services.tag_service : TagService.add_tags_to_item` | - |
+| `tag add` | write | `zotero_cli.core.services.tag_service : TagService.add_tags_to_item` | `add_tags` |
 | `tag list` | read | `zotero_cli.core.services.tag_service : TagService.list_tags` | `list_tags` |
-| `tag purge` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_tags` | - |
+| `tag purge` | write | `zotero_cli.core.services.purge_service : PurgeService.purge_tags` | not offered: deletes for good |
 <!-- interface-matrix:end -->
 
 "Effect" is the command's effect in `zotero-cli schema`: `read` changes nothing, `local` writes only a local file or setting, `write` changes the library (and previews first unless `--execute` is passed). A dash in the MCP column means no tool offers the command; the MCP server today has read tools only (see [commands/mcp.md](commands/mcp.md)).

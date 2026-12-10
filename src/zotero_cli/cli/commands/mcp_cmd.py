@@ -57,6 +57,11 @@ Notes
 Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/mcp_serve.md
 """,
         )
+        serve_p.add_argument(
+            "--allow-write",
+            action="store_true",
+            help="Also offer tools that change the library (each previews unless execute=true)",
+        )
         serve_p.set_defaults(verb="serve")
 
     def execute(self, args: argparse.Namespace) -> None:
@@ -67,4 +72,7 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
         from zotero_cli.infra.mcp_server import build_server, run_stdio
 
         tools = GatewayFactory.get_agent_tools(describe_cli, user_flag(args))
-        run_stdio(build_server(tools))
+        write_tools = None
+        if getattr(args, "allow_write", False):
+            write_tools = GatewayFactory.get_agent_write_tools(user_flag(args))
+        run_stdio(build_server(tools, write_tools))

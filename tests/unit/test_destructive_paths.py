@@ -18,6 +18,7 @@ DELETE_CALL = re.compile(r"\.(delete_item|delete_collection|delete_tags|trash_it
 REVIEWED = {
     "cli/commands/collection_cmd.py": "collection delete: --recursive previews, needs --execute and --yes/confirmation",
     "cli/commands/item_cmd.py": "item delete: one named key, version-checked (#384)",
+    "core/services/agent_write_tools.py": "trash_item tool: reversible (the trash), previews until execute=true, only offered by mcp serve --allow-write (#786)",
     "core/services/collection_service.py": "plan_recursive_delete/execute_recursive_delete (#378)",
     "core/services/merge_service.py": "item merge: preview until --execute",
     "core/services/purge_service.py": "item/collection purge: dry_run flag + confirmation",

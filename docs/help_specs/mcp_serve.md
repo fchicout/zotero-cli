@@ -1,7 +1,7 @@
 # DOC-SPEC: mcp serve
 
 ## 1. Classification
-- **Level:** 🟢 READ-ONLY (Server; every tool only reads)
+- **Level:** 🟢 READ-ONLY by default (every tool only reads); 🟡 MODIFICATION with `--allow-write` (the write tools preview unless called with `execute=true`)
 - **Target Audience:** AI-client user / Agent builder
 
 ## 2. Logic Flow (Visual Synthesis)
@@ -25,7 +25,7 @@ Runs a Model Context Protocol server on stdin/stdout so an AI client can read yo
 ## 5. Parameter Matrix
 | Flag / Parameter | Type | Description | Ergonomic Note |
 | :--- | :--- | :--- | :--- |
-| *(none)* | | `mcp serve` takes no options of its own. | The global `--offline`, `--user` and `--config` go before `mcp`. |
+| `--allow-write` | Boolean | Also offer the tools that change the library (add tags, add or update an item, move, trash and restore, import, hydrate, fetch a PDF). Each previews unless called with `execute=true`; nothing destructive is offered. | Optional. Default: False (read-only). The global `--offline`, `--user` and `--config` go before `mcp`. |
 
 ## 6. Scenario-Based Examples (Cognitive Anchors)
 ### Scenario: Letting an AI client search my library
