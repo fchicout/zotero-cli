@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-09
+
+A minor release: zotero-cli is now explicitly one program with three interfaces, the command line, the Python library and MCP, kept in parity. Every command names its library call (`docs/INTERFACES.md`), the MCP server has 16 read tools and, only with `mcp serve --allow-write`, 15 write tools that preview unless `execute=true`, and `mcp install claude|opencode|agy` configures the server in each client. Also new: `tag remove` and `tag rename`, and a fix that stops `safe_async_get` carrying credentials to another origin on a redirect.
+
 ### 🔒 Security
 - **Credentials no longer follow a redirect to another origin in `safe_async_get` (#719):** the helper used by the PDF resolvers followed redirects itself but kept `Authorization`, `X-API-Key`, `Zotero-API-Key` and `Cookie` on the next hop, whatever its origin. It now drops them, as `NetworkGateway` did. `NetworkGateway` now delegates its fetching to `safe_async_get`, so the redirect, address-validation and size-cap code exists once; its behaviour is pinned by `tests/unit/core/test_network_gateway_contract.py`.
 
