@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, ClassVar, Dict, FrozenSet, Iterator, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, FrozenSet, Iterator, List, Mapping, Optional, Tuple
 
 from .exceptions import ZoteroCliError
 from .models import (
@@ -10,7 +10,14 @@ from .models import (
     WriteStatus,
     ZoteroQuery,
 )
-from .query_spec import FIELDS_ANYWHERE, QuerySpec, Unsupported, combine, quote
+from .query_spec import (
+    FIELDS_ANYWHERE,
+    LIMIT_LANGUAGES,
+    QuerySpec,
+    Unsupported,
+    combine,
+    quote,
+)
 from .zotero_item import ZoteroItem
 
 
@@ -275,6 +282,39 @@ class SearchableMetadataProvider(ABC):
     # tell where a source can only search everywhere (Issue #751).
     query_scopes: ClassVar[FrozenSet[str]] = frozenset({FIELDS_ANYWHERE})
 
+    # Which of {"years", "languages"} this source can limit a search to (Issue #799), the
+    # ISO 639-1 codes it can write for a language (None: it takes the code as given), and a note
+    # for each limit that holds only in a narrower sense ("the journal's language").
+    supported_limits: ClassVar[FrozenSet[str]] = frozenset()
+    language_codes: ClassVar[Optional[Mapping[str, str]]] = None
+    limit_notes: ClassVar[Mapping[str, str]] = {}
+
+    def applied_limits(self, spec: QuerySpec) -> FrozenSet[str]:
+        """Which of the limits `spec` asks for `build_query` will write: a subset of
+        {"years", "languages"}. A caller shows "this source was not limited by language" for the
+        rest. A language limit with a code this source has no word for is not applied at all
+        (applying only the known ones would narrow the search more than was asked)."""
+        applied = set(spec.requested_limits & self.supported_limits)
+        if LIMIT_LANGUAGES in applied and self.language_codes is not None:
+            if any(code not in self.language_codes for code in spec.languages):
+                applied.discard(LIMIT_LANGUAGES)
+        return frozenset(applied)
+
+    def language_values(self, spec: QuerySpec) -> List[str]:
+        """The languages of `spec` as this source writes them."""
+        if self.language_codes is None:
+            return list(spec.languages)
+        return [self.language_codes[code] for code in spec.languages]
+
+    def enforce_limits(self, spec: QuerySpec) -> None:
+        """With `strict_limits`, raises `Unsupported` naming each limit this source cannot apply."""
+        missing = spec.requested_limits - self.applied_limits(spec)
+        if spec.strict_limits and missing:
+            raise Unsupported(
+                f"{type(self).__name__} cannot apply the {' and '.join(sorted(missing))} "
+                "limit as asked; drop strict_limits to search without it."
+            )
+
     @abstractmethod
     def search(
         self,
@@ -288,7 +328,15 @@ class SearchableMetadataProvider(ABC):
     def build_query(self, spec: QuerySpec) -> str:
         """The question `spec` in this provider's own dialect, to pass to `search`/`count`.
         Raises `Unsupported` when the provider cannot express it. The default is the plain
-        words joined with OR / AND, for a provider that has no field syntax."""
+        words joined with OR / AND, for a provider that has no field syntax.
+
+        Year and language limits (Issue #799) go into the string when the source has them in its
+        query syntax. A source that takes them as request parameters instead (VuFind's
+        `filter[]`, Semantic Scholar's `year=`) has `build_query` append them with
+        `query_spec.attach_limits`, and its `search`/`count` read them back with `split_limits`:
+        the same way OpenAlex's `title_and_abstract.search:` prefix carries its scope (Issue #753).
+        Every override calls `enforce_limits(spec)` first."""
+        self.enforce_limits(spec)
         if spec.fields not in self.query_scopes:
             raise Unsupported(
                 f"{type(self).__name__} cannot limit a search to {spec.fields}; "

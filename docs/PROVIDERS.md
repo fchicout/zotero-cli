@@ -11,23 +11,23 @@ This page is the reference for the external bibliographic sources zotero-cli can
 Kept equal to the code by a test (`tests/unit/core/test_provider_docs.py`). "Lookup by identifier" means `get_paper_metadata(identifier)`.
 
 <!-- provider-matrix:begin -->
-| Source | Factory | Lookup by identifier | `search` | `count` | `search_page` | `build_query` limits to |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| arXiv | `GatewayFactory.get_arxiv_gateway()` | no | yes | yes | yes | title and abstract |
-| Semantic Scholar | `GatewayFactory.get_semantic_scholar_client()` | yes | yes | yes | yes | anywhere only |
-| OpenAlex | `GatewayFactory.get_openalex_client()` | yes | yes | yes | yes | title and abstract |
-| PubMed | `GatewayFactory.get_pubmed_client()` | yes | yes | yes | yes | title and abstract |
-| Europe PMC | `GatewayFactory.get_europepmc_client()` | yes | yes | yes | yes | title and abstract |
-| CORE | `GatewayFactory.get_core_client()` | yes | yes | yes | yes | anywhere only |
-| DOAJ | `GatewayFactory.get_doaj_client()` | yes | yes | yes | yes | title and abstract |
-| ERIC | `GatewayFactory.get_eric_client()` | yes | yes | yes | yes | title and abstract |
-| INSPIRE-HEP | `GatewayFactory.get_inspire_hep_client()` | yes | yes | yes | yes | title and abstract |
-| zbMATH Open | `GatewayFactory.get_zbmath_client()` | yes | yes | yes | yes | title and abstract |
-| BDTD | `GatewayFactory.get_bdtd_client()` | yes | yes | yes | yes | anywhere only |
-| OASIS.BR | `GatewayFactory.get_oasisbr_client()` | no | yes | yes | yes | anywhere only |
-| La Referencia | `GatewayFactory.get_lareferencia_client()` | no | yes | yes | yes | anywhere only |
-| DBLP | `GatewayFactory.get_dblp_client()` | yes | no | no | no | - |
-| HAL | `GatewayFactory.get_hal_client()` | yes | no | no | no | - |
+| Source | Factory | Lookup by identifier | `search` | `count` | `search_page` | `build_query` limits to | years | languages |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- | :--- |
+| arXiv | `GatewayFactory.get_arxiv_gateway()` | no | yes | yes | yes | title and abstract | no | no |
+| Semantic Scholar | `GatewayFactory.get_semantic_scholar_client()` | yes | yes | yes | yes | anywhere only | no | no |
+| OpenAlex | `GatewayFactory.get_openalex_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| PubMed | `GatewayFactory.get_pubmed_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| Europe PMC | `GatewayFactory.get_europepmc_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| CORE | `GatewayFactory.get_core_client()` | yes | yes | yes | yes | anywhere only | no | no |
+| DOAJ | `GatewayFactory.get_doaj_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| ERIC | `GatewayFactory.get_eric_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| INSPIRE-HEP | `GatewayFactory.get_inspire_hep_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| zbMATH Open | `GatewayFactory.get_zbmath_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| BDTD | `GatewayFactory.get_bdtd_client()` | yes | yes | yes | yes | anywhere only | no | no |
+| OASIS.BR | `GatewayFactory.get_oasisbr_client()` | no | yes | yes | yes | anywhere only | no | no |
+| La Referencia | `GatewayFactory.get_lareferencia_client()` | no | yes | yes | yes | anywhere only | no | no |
+| DBLP | `GatewayFactory.get_dblp_client()` | yes | no | no | no | - | - | - |
+| HAL | `GatewayFactory.get_hal_client()` | yes | no | no | no | - | - | - |
 <!-- provider-matrix:end -->
 
 A source with `search` and `count` also has `search_page` and `build_query`. A source that "limits to anywhere only" cannot restrict a search to the title and abstract: it searches whatever the service searches by default (for OpenAlex's plain search and for the VuFind repositories that includes the full text). DBLP and HAL are only looked up by identifier or title.
@@ -56,6 +56,7 @@ papers = list(pubmed.search(query, max_results=50))  # an iterator of ResearchPa
 
 - `QuerySpec` terms are plain words. A term with spaces is searched as a phrase. A term that contains query syntax (`"`, `()`, `[]`, `:`, `|`, `&`, `*` and similar) raises `UsageError`: it could not be told from the provider's own operators.
 - `build_query(spec)` raises `Unsupported` (a `UsageError`, exit 2) when the source cannot express the question: for example Semantic Scholar's plain search has no OR operator, so it accepts one term; and a source whose `query_scopes` lacks `title_and_abstract` raises for that scope. `client.query_scopes` is a `frozenset` of the scopes a source supports.
+- **Years and languages (Issue #799).** `QuerySpec(terms, year_from=2020, year_to=2024, languages=("en", "pt"))` also limits the publication years (inclusive; either end may be left open; four-digit years) and the languages (lower-case ISO 639-1 codes, any of them). Each source writes them its own way (`PUB_YEAR:[2020 TO 2024]` and `LANG:eng` at Europe PMC, `2020:2024[dp]` and `english[la]` at PubMed). A source that cannot apply a limit leaves it out and `provider.applied_limits(spec)` says which it applied (a subset of `{"years", "languages"}`), so a caller can show "this source was not limited by language". With `strict_limits=True` a limit the source cannot apply raises `Unsupported` instead. The `years` and `languages` columns below say which sources can; a note in brackets says where the limit means something narrower (the journal's language, the submission date). A language limit that holds a code the source has no word for is not applied at all.
 - `search` and `count` also accept a raw string in the source's own dialect (the dialects are in [DATA_SOURCES.md](DATA_SOURCES.md#query-dialects)).
 - `sort_by` and `sort_order` of `search` are honoured only where the source can sort (OpenAlex sorts by publication date for any `sort_by` other than `"relevance"`); elsewhere relevance order is used.
 - `search_page` is one request, so it costs one unit of a rate limit or budget where `count` plus `search` costs two. arXiv allows one request every three seconds and OpenAlex charges per search.

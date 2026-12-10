@@ -37,6 +37,17 @@ def _yes(flag: bool) -> str:
     return "yes" if flag else "no"
 
 
+def _limit(client: object, name: str) -> str:
+    """Whether `build_query` can limit by `name` ("years" or "languages"), with the caveat when the
+    limit holds only in a narrower sense (Issue #799)."""
+    if not hasattr(client, "build_query"):
+        return "-"
+    if name not in getattr(client, "supported_limits", frozenset()):
+        return "no"
+    note = getattr(client, "limit_notes", {}).get(name)
+    return f"yes ({note})" if note else "yes"
+
+
 def _row(label: str, getter: str) -> str:
     client = getattr(GatewayFactory, getter)()
     scopes: frozenset = getattr(client, "query_scopes", frozenset())
@@ -46,14 +57,15 @@ def _row(label: str, getter: str) -> str:
     return (
         f"| {label} | `GatewayFactory.{getter}()` | {_yes(isinstance(client, MetadataProvider))} "
         f"| {_yes(hasattr(client, 'search'))} | {_yes(hasattr(client, 'count'))} "
-        f"| {_yes(hasattr(client, 'search_page'))} | {limit} |"
+        f"| {_yes(hasattr(client, 'search_page'))} | {limit} "
+        f"| {_limit(client, 'years')} | {_limit(client, 'languages')} |"
     )
 
 
 def _table() -> str:
     lines = [
-        "| Source | Factory | Lookup by identifier | `search` | `count` | `search_page` | `build_query` limits to |",
-        "| :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
+        "| Source | Factory | Lookup by identifier | `search` | `count` | `search_page` | `build_query` limits to | years | languages |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- | :--- |",
     ]
     lines += [_row(label, getter) for label, getter in SOURCES]
     return "\n".join(lines)
