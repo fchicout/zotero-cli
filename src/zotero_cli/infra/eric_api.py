@@ -7,10 +7,14 @@ from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_LANGUAGES,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
+from zotero_cli.core.utils.languages import ENGLISH_NAME
 from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
@@ -19,6 +23,8 @@ logger = logging.getLogger(__name__)
 class ERICAPIClient(PagedSearchClient, MetadataProvider):
     provider_name = "ERIC"
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    supported_limits = frozenset({LIMIT_YEARS, LIMIT_LANGUAGES})
+    language_codes = ENGLISH_NAME  # `language:` takes English names; ERIC is mostly English
 
     def __init__(self) -> None:
         # ERIC base URL (IES)
@@ -50,7 +56,11 @@ class ERICAPIClient(PagedSearchClient, MetadataProvider):
         return self._lookup(identifier, fetch)
 
     def build_query(self, spec: QuerySpec) -> str:
-        """ERIC's dialect: `title:` and `description:` (its abstract) limit a term (Issue #744)."""
+        """ERIC's dialect: `title:` and `description:` (its abstract) limit a term (Issue #744).
+        The limits are fielded terms ANDed to the question (Issue #802):
+        `publicationdateyear:[2020 TO 2024]` (`*` for an open end) and `language:English`,
+        several as `(language:English OR language:Spanish)`."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
@@ -58,7 +68,16 @@ class ERICAPIClient(PagedSearchClient, MetadataProvider):
                 return f"title:{word} OR description:{word}"
             return word
 
-        return combine(spec, term_expression)
+        applied = self.applied_limits(spec)
+        clauses = []
+        if LIMIT_YEARS in applied:
+            low = "*" if spec.year_from is None else spec.year_from
+            high = "*" if spec.year_to is None else spec.year_to
+            clauses.append(f"publicationdateyear:[{low} TO {high}]")
+        if LIMIT_LANGUAGES in applied:
+            names = [f"language:{name}" for name in self.language_values(spec)]
+            clauses.append(names[0] if len(names) == 1 else f"({' OR '.join(names)})")
+        return with_limits(combine(spec, term_expression), clauses)
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False
