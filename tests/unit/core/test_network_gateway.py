@@ -40,7 +40,7 @@ def no_ssrf_check():
     SSRF guard itself (Issue #235, covered by test_network_gateway_ssrf.py)
     - suppress it here so this file's mocked `example.com` URLs don't
     trigger a real DNS lookup."""
-    with patch("zotero_cli.core.services.network_gateway.validate_public_url"):
+    with patch("zotero_cli.core.utils.url_safety.validate_public_url"):
         yield
 
 
@@ -169,14 +169,14 @@ async def test_response_over_size_cap_is_rejected(gateway):
     real 50MB cap, so the test doesn't need a huge payload)."""
     from zotero_cli.core.utils.url_safety import ResponseTooLargeError, read_capped_async
 
-    async def capped_at_4_bytes(response):
+    async def capped_at_4_bytes(response, _max_bytes=None):
         return await read_capped_async(response, max_bytes=4)
 
     mock_resp = make_stream_response(200, body=b"x" * 10)
     gateway._client.send = AsyncMock(return_value=mock_resp)
 
     with patch(
-        "zotero_cli.core.services.network_gateway.read_capped_async",
+        "zotero_cli.core.utils.url_safety.read_capped_async",
         side_effect=capped_at_4_bytes,
     ):
         with pytest.raises(ResponseTooLargeError):

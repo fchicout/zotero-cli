@@ -75,7 +75,7 @@ def test_the_network_gateway_reads_an_http_date_instead_of_a_minute() -> None:
         return response
 
     async def go() -> RetryableError:
-        with patch.object(gateway, "_fetch_validated", fetch):
+        with patch("zotero_cli.core.services.network_gateway.safe_async_get", fetch):
             try:
                 await gateway._execute_request("GET", "https://example.org/x", {})
             except RetryableError as error:

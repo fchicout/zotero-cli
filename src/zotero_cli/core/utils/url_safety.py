@@ -453,6 +453,7 @@ async def safe_async_get(
     unbounded body into memory. Used both by NetworkGateway and any
     resolver that manages its own httpx.AsyncClient; pass a client set up
     with `pin_public_ips` so connections go only to validated addresses.
+    A redirect to another origin drops the credential headers (Issue #719).
     """
     current_url = url
     headers = _with_user_agent(headers)
@@ -465,7 +466,11 @@ async def safe_async_get(
             if not location:
                 return await read_capped_async(response, max_bytes)
             await response.aclose()
+            previous_url = current_url
             current_url = str(httpx.URL(current_url).join(location))
+            if _origin(previous_url) != _origin(current_url):
+                # Issue #719: a credential goes only to the origin it was meant for.
+                headers = {k: v for k, v in headers.items() if k.lower() not in SENSITIVE_HEADERS}
             continue
         return await read_capped_async(response, max_bytes)
     raise UnsafeURLError(f"Too many redirects while fetching {url!r}")

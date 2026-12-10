@@ -1,6 +1,5 @@
 import logging
 from typing import Any, Dict, Optional
-from urllib.parse import urlparse
 
 import httpx
 from tenacity import (
@@ -12,25 +11,10 @@ from tenacity import (
 
 from zotero_cli.core.exceptions import RetryableError
 from zotero_cli.core.utils.retry_after import parse_retry_after
-from zotero_cli.core.utils.url_safety import (
-    MAX_REDIRECTS,
-    SENSITIVE_HEADERS,
-    UnsafeURLError,
-    pin_public_ips,
-    read_capped_async,
-    validate_public_url,
-)
+from zotero_cli.core.utils.url_safety import pin_public_ips, safe_async_get
 from zotero_cli.core.utils.user_agent import user_agent
 
 logger = logging.getLogger(__name__)
-
-_SENSITIVE_HEADERS = SENSITIVE_HEADERS  # Issue #241
-
-
-def _origin(url: str) -> tuple:
-    parsed = urlparse(url)
-    default_port = 443 if parsed.scheme == "https" else 80
-    return (parsed.scheme, parsed.hostname, parsed.port or default_port)
 
 
 class NetworkGateway:
@@ -44,9 +28,9 @@ class NetworkGateway:
 
     def __init__(self, agent: Optional[str] = None):
         self.user_agent = agent or user_agent()
-        # follow_redirects=False deliberately: redirects are followed
-        # manually in _fetch_validated, re-validating each hop against
-        # validate_public_url (Issue #235) - trusting the client's
+        # follow_redirects=False deliberately: safe_async_get follows
+        # redirects itself, re-validating each hop against
+        # validate_public_url (Issue #235, #719) - trusting the client's
         # built-in redirect handling would let a validated public URL
         # redirect straight into a loopback/private/link-local address.
         # pin_public_ips: connect only to the address validate_public_url
@@ -55,42 +39,6 @@ class NetworkGateway:
 
     async def close(self) -> None:
         await self._client.aclose()
-
-    async def _fetch_validated(
-        self, method: str, url: str, headers: Dict[str, str], **kwargs: Any
-    ) -> httpx.Response:
-        """SSRF guard (Issue #235): validates the URL, and every redirect
-        hop, before it's fetched - every external URL this gateway sees
-        may originate from Zotero item data or a third-party API
-        response, neither of which is trustworthy."""
-        current_url = url
-        current_headers = dict(headers)
-        for _ in range(MAX_REDIRECTS + 1):
-            validate_public_url(current_url)
-            request = self._client.build_request(
-                method, current_url, headers=current_headers, **kwargs
-            )
-            response = await self._client.send(request, stream=True)
-            if response.is_redirect:
-                location = response.headers.get("location")
-                if not location:
-                    return await read_capped_async(response)
-                await response.aclose()
-                previous_url = current_url
-                current_url = str(httpx.URL(current_url).join(location))
-                if _origin(previous_url) != _origin(current_url):
-                    current_headers = {
-                        k: v
-                        for k, v in current_headers.items()
-                        if k.lower() not in _SENSITIVE_HEADERS
-                    }
-                continue
-            # Issue #239: enforce a hard response-size cap here, streamed
-            # rather than trusting the client to buffer an unbounded body
-            # into memory - every URL this gateway fetches may originate
-            # from Zotero item data or a third-party API response.
-            return await read_capped_async(response)
-        raise UnsafeURLError(f"Too many redirects while fetching {url!r}")
 
     async def get(
         self, url: str, headers: Optional[Dict[str, str]] = None, **kwargs: Any
@@ -114,7 +62,7 @@ class NetworkGateway:
             request_headers["User-Agent"] = self.user_agent
 
         try:
-            response = await self._fetch_validated(method, url, request_headers, **kwargs)
+            response = await safe_async_get(self._client, url, request_headers, **kwargs)
 
             # Policy: 200 -> Return
             if response.status_code == 200:
