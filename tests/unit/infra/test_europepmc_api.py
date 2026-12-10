@@ -239,3 +239,60 @@ def _drive(client, call):
     if call == "search":
         return list(client.search("agile"))
     return getattr(client, call)("agile")
+
+
+# --- Issue #809: year window and language limits ----------------------------------------------------
+
+LIMITED = QuerySpec(("agile",), year_from=2020, year_to=2024, languages=("en",))
+
+
+def test_europe_pmc_applies_both_limits():
+    assert EuropePMCAPIClient().applied_limits(LIMITED) == {"years", "languages"}
+
+
+def test_the_limits_are_fielded_terms_anded_to_the_question():
+    query = EuropePMCAPIClient().build_query(LIMITED)
+
+    assert query == "(TITLE:agile OR ABSTRACT:agile) AND PUB_YEAR:[2020 TO 2024] AND LANG:eng"
+
+
+def test_an_open_end_is_a_star():
+    client = EuropePMCAPIClient()
+
+    assert client.build_query(QuerySpec(("agile",), year_from=2020)).endswith(
+        "PUB_YEAR:[2020 TO *]"
+    )
+    assert client.build_query(QuerySpec(("agile",), year_to=2024)).endswith("PUB_YEAR:[* TO 2024]")
+
+
+def test_several_languages_are_an_or_group_in_iso_639_2_b():
+    query = EuropePMCAPIClient().build_query(QuerySpec(("agile",), languages=("pt", "fr")))
+
+    assert query.endswith("AND (LANG:por OR LANG:fre)")
+
+
+def test_a_single_term_anywhere_search_is_not_grouped():
+    spec = QuerySpec(("agile",), fields=FIELDS_ANYWHERE, year_from=2020)
+
+    assert EuropePMCAPIClient().build_query(spec) == "agile AND PUB_YEAR:[2020 TO *]"
+
+
+def test_the_limited_question_is_what_count_sends():
+    client = _Fake()
+
+    client.count(client.build_query(LIMITED))
+
+    assert client.calls[0][1]["query"].endswith("PUB_YEAR:[2020 TO 2024] AND LANG:eng")
+
+
+def test_a_language_it_has_no_code_for_is_left_out_and_strict_refuses():
+    from zotero_cli.core.query_spec import Unsupported
+
+    lenient = QuerySpec(("agile",), languages=("xx",))
+    strict = QuerySpec(("agile",), languages=("xx",), strict_limits=True)
+    client = EuropePMCAPIClient()
+
+    assert client.applied_limits(lenient) == frozenset()
+    assert client.build_query(lenient) == "TITLE:agile OR ABSTRACT:agile"
+    with pytest.raises(Unsupported, match="languages"):
+        client.build_query(strict)
