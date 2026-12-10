@@ -24,6 +24,7 @@ def describe_cli(command: Optional[List[str]]) -> Dict[str, Any]:
     }
 
 
+_STORE_TRUE = "store_true"
 _CLIENT_NAMES = {"claude": "Claude Code", "opencode": "opencode", "agy": "Antigravity (agy)"}
 
 
@@ -76,11 +77,11 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
             "--name", default="zotero", help="The server's name in the client (default: zotero)"
         )
         p.add_argument(
-            "--allow-write", action="store_true", help="Start the server with --allow-write"
+            "--allow-write", action=_STORE_TRUE, help="Start the server with --allow-write"
         )
-        p.add_argument("--force", action="store_true", help="Replace a server of the same name")
+        p.add_argument("--force", action=_STORE_TRUE, help="Replace a server of the same name")
         p.add_argument(
-            "--execute", action="store_true", help="Make the change (otherwise it only previews)"
+            "--execute", action=_STORE_TRUE, help="Make the change (otherwise it only previews)"
         )
 
 
@@ -119,7 +120,7 @@ Documentation: https://github.com/fchicout/zotero-cli/tree/main/docs/help_specs/
         )
         serve_p.add_argument(
             "--allow-write",
-            action="store_true",
+            action=_STORE_TRUE,
             help="Also offer tools that change the library (each previews unless execute=true)",
         )
         serve_p.set_defaults(verb="serve")

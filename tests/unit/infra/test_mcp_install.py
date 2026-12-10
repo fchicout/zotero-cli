@@ -14,7 +14,12 @@ import pytest
 from zotero_cli.core.exceptions import UsageError, ZoteroCliError
 from zotero_cli.infra.mcp_install import McpInstaller, ServerCommand, server_command
 
-SERVER = ServerCommand("/opt/bin/zotero-cli", ["mcp", "serve"])
+PROGRAM = "/opt/bin/zotero-cli"
+AGY_FILE = "mcp_config.json"
+AGY_KEY = "mcpServers"
+OC_JSON = "opencode.json"
+OC_JSONC = "opencode.jsonc"
+SERVER = ServerCommand(PROGRAM, ["mcp", "serve"])
 
 
 class Shell:
@@ -70,10 +75,10 @@ def test_the_server_command_is_absolute_and_carries_this_runs_options(tmp_path):
         offline=True,
         config_path=tmp_path / "c.toml",
         force_user=True,
-        executable="/opt/bin/zotero-cli",
+        executable=PROGRAM,
     )
 
-    assert command.command == "/opt/bin/zotero-cli"
+    assert command.command == str(Path(PROGRAM).absolute())
     assert command.args == [
         "--config",
         str(tmp_path / "c.toml"),
@@ -100,10 +105,8 @@ def test_agy_creates_the_file_with_the_entry(dirs):
     plan = installer(dirs).plan("agy", SERVER)
 
     assert plan.action == "add"
-    assert plan.path == dirs["home"] / ".gemini" / "config" / "mcp_config.json"
-    assert plan.document == {
-        "mcpServers": {"zotero": {"command": "/opt/bin/zotero-cli", "args": ["mcp", "serve"]}}
-    }
+    assert plan.path == dirs["home"] / ".gemini" / "config" / AGY_FILE
+    assert plan.document == {AGY_KEY: {"zotero": {"command": PROGRAM, "args": ["mcp", "serve"]}}}
 
 
 def test_a_preview_writes_nothing(dirs):
@@ -114,11 +117,9 @@ def test_a_preview_writes_nothing(dirs):
 
 
 def test_agy_keeps_other_servers_and_settings_and_copies_the_file_first(dirs):
-    path = dirs["home"] / ".gemini" / "config" / "mcp_config.json"
+    path = dirs["home"] / ".gemini" / "config" / AGY_FILE
     path.parent.mkdir(parents=True)
-    path.write_text(
-        json.dumps({"other": 1, "mcpServers": {"ai-memory": {"serverUrl": "https://x"}}})
-    )
+    path.write_text(json.dumps({"other": 1, AGY_KEY: {"ai-memory": {"serverUrl": "https://x"}}}))
     os.chmod(path, 0o600)
     tool = installer(dirs)
 
@@ -126,18 +127,19 @@ def test_agy_keeps_other_servers_and_settings_and_copies_the_file_first(dirs):
 
     data = read(path)
     assert data["other"] == 1
-    assert data["mcpServers"]["ai-memory"] == {"serverUrl": "https://x"}
-    assert data["mcpServers"]["zotero"]["command"] == "/opt/bin/zotero-cli"
+    assert data[AGY_KEY]["ai-memory"] == {"serverUrl": "https://x"}
+    assert data[AGY_KEY]["zotero"]["command"] == PROGRAM
     [backup] = list(path.parent.glob("mcp_config.json.bak-*"))
-    assert json.loads(backup.read_text())["mcpServers"] == {"ai-memory": {"serverUrl": "https://x"}}
+    assert json.loads(backup.read_text())[AGY_KEY] == {"ai-memory": {"serverUrl": "https://x"}}
     assert "kept as" in message
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name != "nt":  # Windows has no POSIX mode bits
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 def test_an_existing_entry_is_left_alone_unless_forced(dirs):
-    path = dirs["home"] / ".gemini" / "config" / "mcp_config.json"
+    path = dirs["home"] / ".gemini" / "config" / AGY_FILE
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"mcpServers": {"zotero": {"command": "old"}}}))
+    path.write_text(json.dumps({AGY_KEY: {"zotero": {"command": "old"}}}))
     tool = installer(dirs)
 
     kept = tool.plan("agy", SERVER)
@@ -145,22 +147,22 @@ def test_an_existing_entry_is_left_alone_unless_forced(dirs):
 
     assert kept.action == "exists"
     assert tool.apply(kept) == kept.note
-    assert read(path)["mcpServers"]["zotero"] == {"command": "old"}
+    assert read(path)[AGY_KEY]["zotero"] == {"command": "old"}
     assert forced.action == "replace"
     tool.apply(forced)
-    assert read(path)["mcpServers"]["zotero"]["command"] == "/opt/bin/zotero-cli"
+    assert read(path)[AGY_KEY]["zotero"]["command"] == PROGRAM
 
 
 def test_agy_project_scope_uses_the_projects_agents_folder(dirs):
     plan = installer(dirs).plan("agy", SERVER, scope="project")
 
-    assert plan.path == dirs["project"] / ".agents" / "mcp_config.json"
+    assert plan.path == dirs["project"] / ".agents" / AGY_FILE
 
 
 def test_a_file_with_comments_is_never_rewritten(dirs):
-    path = dirs["home"] / ".gemini" / "config" / "mcp_config.json"
+    path = dirs["home"] / ".gemini" / "config" / AGY_FILE
     path.parent.mkdir(parents=True)
-    original = '{\n  // my servers\n  "mcpServers": {}\n}\n'
+    original = "{\n  // my servers\n  AGY_KEY: {}\n}\n"
     path.write_text(original)
     tool = installer(dirs)
     plan = tool.plan("agy", SERVER)
@@ -172,9 +174,9 @@ def test_a_file_with_comments_is_never_rewritten(dirs):
     assert path.read_text() == original
 
 
-@pytest.mark.parametrize("content", ["[1, 2]", '{"mcpServers": []}'])
+@pytest.mark.parametrize("content", ["[1, 2]", "{AGY_KEY: []}"])
 def test_a_file_of_the_wrong_shape_is_never_rewritten(dirs, content):
-    path = dirs["home"] / ".gemini" / "config" / "mcp_config.json"
+    path = dirs["home"] / ".gemini" / "config" / AGY_FILE
     path.parent.mkdir(parents=True)
     path.write_text(content)
 
@@ -183,7 +185,7 @@ def test_a_file_of_the_wrong_shape_is_never_rewritten(dirs, content):
 
 
 def test_an_empty_file_is_treated_as_new(dirs):
-    path = dirs["home"] / ".gemini" / "config" / "mcp_config.json"
+    path = dirs["home"] / ".gemini" / "config" / AGY_FILE
     path.parent.mkdir(parents=True)
     path.write_text("  \n")
 
@@ -203,14 +205,10 @@ def test_opencode_new_file_uses_the_current_format_with_the_schema(dirs):
     tool = installer(dirs, Shell(installed=["opencode"], opencode="2.4.6"))
     plan = tool.plan("opencode", SERVER)
 
-    assert plan.path == dirs["home"] / ".config" / "opencode" / "opencode.json"
+    assert plan.path == dirs["home"] / ".config" / "opencode" / OC_JSON
     assert plan.document == {
         "$schema": "https://opencode.ai/config.json",
-        "mcp": {
-            "servers": {
-                "zotero": {"type": "local", "command": ["/opt/bin/zotero-cli", "mcp", "serve"]}
-            }
-        },
+        "mcp": {"servers": {"zotero": {"type": "local", "command": [PROGRAM, "mcp", "serve"]}}},
     }
 
 
@@ -223,7 +221,7 @@ def test_opencode_new_file_with_an_old_version_uses_the_older_format(dirs):
     assert plan.document["mcp"] == {
         "zotero": {
             "type": "local",
-            "command": ["/opt/bin/zotero-cli", "mcp", "serve"],
+            "command": [PROGRAM, "mcp", "serve"],
             "enabled": True,
         }
     }
@@ -239,7 +237,7 @@ def test_opencode_not_installed_defaults_to_the_current_format(dirs):
 def test_opencode_follows_the_format_the_file_already_uses(dirs):
     base = dirs["home"] / ".config" / "opencode"
     base.mkdir(parents=True)
-    (base / "opencode.json").write_text(
+    (base / OC_JSON).write_text(
         json.dumps({"mcp": {"other": {"type": "local", "command": ["x"], "enabled": True}}})
     )
 
@@ -255,7 +253,7 @@ def test_opencode_follows_the_format_the_file_already_uses(dirs):
 def test_opencode_joins_an_existing_servers_section(dirs):
     base = dirs["home"] / ".config" / "opencode"
     base.mkdir(parents=True)
-    (base / "opencode.json").write_text(
+    (base / OC_JSON).write_text(
         json.dumps({"mcp": {"servers": {"other": {"type": "local", "command": ["x"]}}}})
     )
 
@@ -268,21 +266,21 @@ def test_opencode_joins_an_existing_servers_section(dirs):
 def test_opencode_prefers_the_jsonc_file_that_exists_and_edits_it_when_plain(dirs):
     base = dirs["home"] / ".config" / "opencode"
     base.mkdir(parents=True)
-    (base / "opencode.jsonc").write_text(json.dumps({"$schema": "https://opencode.ai/config.json"}))
+    (base / OC_JSONC).write_text(json.dumps({"$schema": "https://opencode.ai/config.json"}))
     tool = installer(dirs)
 
     plan = tool.plan("opencode", SERVER)
     tool.apply(plan)
 
-    assert plan.path == base / "opencode.jsonc"
-    assert read(base / "opencode.jsonc")["mcp"]["servers"]["zotero"]["type"] == "local"
-    assert not (base / "opencode.json").exists()
+    assert plan.path == base / OC_JSONC
+    assert read(base / OC_JSONC)["mcp"]["servers"]["zotero"]["type"] == "local"
+    assert not (base / OC_JSON).exists()
 
 
 def test_opencode_jsonc_with_comments_is_manual(dirs):
     base = dirs["home"] / ".config" / "opencode"
     base.mkdir(parents=True)
-    (base / "opencode.jsonc").write_text('{\n  // keep\n  "model": "x",\n}\n')
+    (base / OC_JSONC).write_text('{\n  // keep\n  "model": "x",\n}\n')
 
     plan = installer(dirs).plan("opencode", SERVER)
 
@@ -293,7 +291,7 @@ def test_opencode_jsonc_with_comments_is_manual(dirs):
 def test_opencode_project_scope_uses_the_project_file(dirs):
     plan = installer(dirs).plan("opencode", SERVER, scope="project")
 
-    assert plan.path == dirs["project"] / "opencode.json"
+    assert plan.path == dirs["project"] / OC_JSON
 
 
 # --- claude -----------------------------------------------------------------------------------------
@@ -314,7 +312,7 @@ def test_claude_adds_with_its_own_command(dirs):
             "project",
             "zot",
             "--",
-            "/opt/bin/zotero-cli",
+            PROGRAM,
             "mcp",
             "serve",
         ]

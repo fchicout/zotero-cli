@@ -169,7 +169,7 @@ class McpInstaller:
             else self.cwd / ".agents" / "mcp_config.json"
         )
         entry: Dict[str, Any] = {"command": server.command, "args": list(server.args)}
-        return self._merge(path, "agy", scope, name, force, entry, ("mcpServers",), "mcpServers")
+        return self._merge(path, "agy", scope, name, force, entry, ("mcpServers",))
 
     def _plan_opencode(
         self, server: ServerCommand, scope: str, name: str, force: bool
@@ -194,7 +194,6 @@ class McpInstaller:
             force,
             entry,
             keys,
-            "mcp",
             document=document,
             problem=problem,
         )
@@ -213,8 +212,8 @@ class McpInstaller:
             return False
         try:
             out = self._run(["opencode", "--version"], capture_output=True, text=True, timeout=15)
-            found = re.search(r"(\d+)\.\d+", out.stdout or "")
-            return found is not None and int(found.group(1)) < 2
+            found = re.search(r"\d+", out.stdout or "")
+            return found is not None and int(found.group()) < 2
         except (OSError, subprocess.SubprocessError):
             return False
 
@@ -248,7 +247,6 @@ class McpInstaller:
         force: bool,
         entry: Dict[str, Any],
         keys: Sequence[str],
-        top: str,
         document: Optional[Dict[str, Any]] = None,
         problem: str = "",
     ) -> InstallPlan:
