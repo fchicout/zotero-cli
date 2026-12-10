@@ -23,9 +23,9 @@ Kept equal to the code by a test (`tests/unit/core/test_provider_docs.py`). "Loo
 | ERIC | `GatewayFactory.get_eric_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
 | INSPIRE-HEP | `GatewayFactory.get_inspire_hep_client()` | yes | yes | yes | yes | title and abstract | yes | no |
 | zbMATH Open | `GatewayFactory.get_zbmath_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
-| BDTD | `GatewayFactory.get_bdtd_client()` | yes | yes | yes | yes | anywhere only | no | no |
-| OASIS.BR | `GatewayFactory.get_oasisbr_client()` | no | yes | yes | yes | anywhere only | no | no |
-| La Referencia | `GatewayFactory.get_lareferencia_client()` | no | yes | yes | yes | anywhere only | no | no |
+| BDTD | `GatewayFactory.get_bdtd_client()` | yes | yes | yes | yes | anywhere only | yes | yes |
+| OASIS.BR | `GatewayFactory.get_oasisbr_client()` | no | yes | yes | yes | anywhere only | yes | yes |
+| La Referencia | `GatewayFactory.get_lareferencia_client()` | no | yes | yes | yes | anywhere only | yes | yes |
 | DBLP | `GatewayFactory.get_dblp_client()` | yes | no | no | no | - | - | - |
 | HAL | `GatewayFactory.get_hal_client()` | yes | no | no | no | - | - | - |
 <!-- provider-matrix:end -->

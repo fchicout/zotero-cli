@@ -2,6 +2,7 @@
 
 import pytest
 
+from zotero_cli.core.query_spec import FIELDS_ANYWHERE, QuerySpec, Unsupported
 from zotero_cli.infra.bdtd_api import BDTDAPIClient
 from zotero_cli.infra.vufind_api import FIELD_PARAM, RECORD_FIELDS
 from zotero_cli.infra.vufind_repositories import LaReferenciaAPIClient, OasisBRAPIClient
@@ -128,3 +129,66 @@ def test_a_doi_in_a_listed_url_is_found():
     )
 
     assert paper.doi == "10.1000/abc"
+
+
+# --- Issue #807: year window and language limits, sent as `filter[]` parameters -----------------------
+
+LIMITED = QuerySpec(
+    ("agile",), fields=FIELDS_ANYWHERE, year_from=2020, year_to=2024, languages=("pt",)
+)
+
+
+def _params(client, spec, monkeypatch):
+    seen = []
+
+    def get(endpoint="", params=None, deadline=None):
+        seen.append(params)
+        return _Answer({"resultCount": 0, "records": []})
+
+    monkeypatch.setattr(client, "_get", get)
+    client.count(client.build_query(spec))
+    return seen[0]
+
+
+@pytest.mark.parametrize(("cls", "base_url"), REPOSITORIES)
+def test_a_vufind_repository_applies_both_limits(cls, base_url):
+    assert cls().applied_limits(LIMITED) == {"years", "languages"}
+
+
+@pytest.mark.parametrize(("cls", "base_url"), REPOSITORIES)
+def test_the_limits_are_filter_parameters_and_the_question_stays_clean(cls, base_url, monkeypatch):
+    params = _params(cls(), LIMITED, monkeypatch)
+
+    assert params["lookfor"] == "agile"
+    assert params["filter[]"] == ["publishDate:[2020 TO 2024]", "language:por"]
+
+
+@pytest.mark.parametrize(("cls", "base_url"), REPOSITORIES)
+def test_an_open_end_is_a_star(cls, base_url, monkeypatch):
+    spec = QuerySpec(("agile",), fields=FIELDS_ANYWHERE, year_from=2020)
+
+    assert _params(cls(), spec, monkeypatch)["filter[]"] == ["publishDate:[2020 TO *]"]
+
+
+@pytest.mark.parametrize(("cls", "base_url"), REPOSITORIES)
+def test_several_languages_are_one_or_group(cls, base_url, monkeypatch):
+    spec = QuerySpec(("agile",), fields=FIELDS_ANYWHERE, languages=("pt", "en"))
+
+    assert _params(cls(), spec, monkeypatch)["filter[]"] == ["~language:por", "~language:eng"]
+
+
+@pytest.mark.parametrize(("cls", "base_url"), REPOSITORIES)
+def test_without_limits_there_is_no_filter_parameter(cls, base_url, monkeypatch):
+    params = _params(cls(), QuerySpec(("agile",), fields=FIELDS_ANYWHERE), monkeypatch)
+
+    assert "filter[]" not in params
+
+
+def test_a_language_it_has_no_code_for_is_left_out_and_strict_refuses():
+    client = BDTDAPIClient()
+    lenient = QuerySpec(("agile",), fields=FIELDS_ANYWHERE, languages=("xx",))
+    strict = QuerySpec(("agile",), fields=FIELDS_ANYWHERE, languages=("xx",), strict_limits=True)
+
+    assert client.build_query(lenient) == "agile"
+    with pytest.raises(Unsupported, match="languages"):
+        client.build_query(strict)
