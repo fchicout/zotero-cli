@@ -17,7 +17,7 @@ It talks to the Zotero Web API (personal and group libraries). It can also read 
 
 ## One program, three interfaces
 
-zotero-cli is a command line, a Python library and an MCP server for AI clients (Claude Code, opencode, agy). Each capability is written once, as a library call, and offered on all three: the command only parses and formats, and the MCP server offers the same call as a tool. Tools that change your library exist only when the server is started with `--allow-write`, and each previews unless it is called with `execute=true`. `zotero-cli mcp install claude|opencode|agy` configures the server in a client. [docs/INTERFACES.md](https://github.com/fchicout/zotero-cli/blob/main/docs/INTERFACES.md) lists every command with its library call and MCP tool.
+zotero-cli is a command line, a Python library and an MCP server for AI clients (Claude Code, opencode, agy). Each capability is written once, as a library call, and offered on all three: the command only parses and formats, and the MCP server offers the same call as a tool. Tools that change your library exist only when the server is started with `--allow-write`, and each previews unless it is called with `execute=true`. `zotero-cli mcp install claude`, `mcp install opencode` and `mcp install agy` configure the server in each client. [docs/INTERFACES.md](https://github.com/fchicout/zotero-cli/blob/main/docs/INTERFACES.md) lists every command with its library call and MCP tool.
 
 ## Why a CLI for Zotero?
 
