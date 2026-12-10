@@ -189,3 +189,55 @@ def _drive(client, call):
     if call == "search":
         return list(client.search("agile"))
     return getattr(client, call)("agile")
+
+
+# --- Issue #801: year window and language limits ----------------------------------------------------
+
+LIMITED = QuerySpec(("agile",), year_from=2020, year_to=2024, languages=("en",))
+
+
+def test_pubmed_applies_both_limits():
+    assert PubMedAPIClient().applied_limits(LIMITED) == {"years", "languages"}
+
+
+def test_the_limits_are_field_tags_anded_to_the_question():
+    assert PubMedAPIClient().build_query(LIMITED) == "agile[tiab] AND 2020:2024[dp] AND english[la]"
+
+
+def test_an_open_end_is_a_year_far_outside_any_record():
+    client = PubMedAPIClient()
+
+    assert client.build_query(QuerySpec(("agile",), year_from=2020)).endswith("2020:3000[dp]")
+    assert client.build_query(QuerySpec(("agile",), year_to=2024)).endswith("1000:2024[dp]")
+
+
+def test_several_languages_are_an_or_group_of_pubmeds_names():
+    query = PubMedAPIClient().build_query(QuerySpec(("agile",), languages=("pt", "es")))
+
+    assert query.endswith("AND (portuguese[la] OR spanish[la])")
+
+
+def test_an_or_of_terms_is_grouped_before_the_limits_are_added():
+    query = PubMedAPIClient().build_query(QuerySpec(("agile", "scrum"), year_from=2020))
+
+    assert query == "(agile[tiab] OR scrum[tiab]) AND 2020:3000[dp]"
+
+
+def test_the_limited_question_is_what_esearch_receives():
+    client = _FakePubMed()
+
+    client.count(client.build_query(LIMITED))
+
+    assert client.calls[0][1]["term"] == "agile[tiab] AND 2020:2024[dp] AND english[la]"
+
+
+def test_a_language_it_has_no_name_for_is_left_out_and_strict_refuses():
+    from zotero_cli.core.query_spec import Unsupported
+
+    lenient = QuerySpec(("agile",), languages=("xx",))
+    strict = QuerySpec(("agile",), languages=("xx",), strict_limits=True)
+    client = PubMedAPIClient()
+
+    assert client.build_query(lenient) == "agile[tiab]"
+    with pytest.raises(Unsupported, match="languages"):
+        client.build_query(strict)

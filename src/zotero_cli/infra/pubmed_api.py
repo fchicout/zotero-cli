@@ -15,10 +15,14 @@ from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_LANGUAGES,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
+from zotero_cli.core.utils.languages import LOWER_NAME
 from zotero_cli.core.utils.normalization import is_valid_doi, normalize_doi
 from zotero_cli.infra.base_api_client import REQUEST_ERRORS, BaseAPIClient, is_not_found
 
@@ -32,6 +36,10 @@ _PMCID_RE = re.compile(r"^pmc\d+$", re.IGNORECASE)
 _PAGE_SIZE = 100
 
 
+# `[dp]` has no open range, so an open end is a year far outside any record.
+_OPEN_FROM, _OPEN_TO = 1000, 3000
+
+
 class PubMedAPIClient(
     BaseAPIClient,
     MetadataProvider,
@@ -40,6 +48,8 @@ class PubMedAPIClient(
     CountedSearchProvider,
 ):
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    supported_limits = frozenset({LIMIT_YEARS, LIMIT_LANGUAGES})
+    language_codes = LOWER_NAME  # `[la]` takes PubMed's names: english, portuguese, spanish
 
     def __init__(self, api_key: Optional[str] = None, contact_email: Optional[str] = None):
         # NCBI E-utils base URL
@@ -141,13 +151,26 @@ class PubMedAPIClient(
             return None
 
     def build_query(self, spec: QuerySpec) -> str:
-        """PubMed's dialect: `term[tiab]` limits a term to the title and abstract (Issue #742)."""
+        """PubMed's dialect: `term[tiab]` limits a term to the title and abstract (Issue #742).
+        The limits are field tags ANDed to the question (Issue #801): `2020:2024[dp]` is the
+        publication date by year (`3000` and `1000` stand for an open end) and `english[la]` the
+        language, written as PubMed's name for it; several are `(english[la] OR portuguese[la])`."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
             return f"{word}[tiab]" if spec.fields == FIELDS_TITLE_ABSTRACT else word
 
-        return combine(spec, term_expression)
+        applied = self.applied_limits(spec)
+        clauses = []
+        if LIMIT_YEARS in applied:
+            low = _OPEN_FROM if spec.year_from is None else spec.year_from
+            high = _OPEN_TO if spec.year_to is None else spec.year_to
+            clauses.append(f"{low}:{high}[dp]")
+        if LIMIT_LANGUAGES in applied:
+            tags = [f"{name}[la]" for name in self.language_values(spec)]
+            clauses.append(tags[0] if len(tags) == 1 else f"({' OR '.join(tags)})")
+        return with_limits(combine(spec, term_expression), clauses)
 
     def count(self, query: str) -> int:
         """The number of matching records, from a search that asks for none of them."""
