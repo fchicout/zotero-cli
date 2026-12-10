@@ -13,7 +13,7 @@
 
 `zotero-cli` lets you read, organize and change a Zotero library without opening the Zotero app. Every operation is a plain command, so you can put it in shell scripts, cron jobs and CI, or hand it to an LLM agent as a tool.
 
-It talks to the Zotero Web API (personal and group libraries). It can also read your local `zotero.sqlite` offline.
+It talks to the Zotero Web API (personal and group libraries). It can also read your local `zotero.sqlite` offline, including the changes Zotero has not yet written into that file (its write-ahead log). An index for LLM agents is in [llms.txt](https://github.com/fchicout/zotero-cli/blob/main/llms.txt).
 
 ## Why a CLI for Zotero?
 
@@ -33,7 +33,8 @@ It talks to the Zotero Web API (personal and group libraries). It can also read 
 - **Attachments:** fetch missing PDFs from open-access sources, attach local files, strip attachments, and move stored files out to local or network storage while keeping them linked (`storage checkout`).
 
 ### Import and metadata
-- **Import** from arXiv, DOI, BibTeX/RIS/CSV files, the Brazilian BDTD thesis repository, or manual entry.
+- **Import** from arXiv, DOI, BibTeX/RIS/CSV files, a Semantic Scholar search (`import semanticscholar --query`), the Brazilian BDTD thesis repository, or manual entry.
+- **Search and count in Python:** the sources in [docs/PROVIDERS.md](https://github.com/fchicout/zotero-cli/blob/main/docs/PROVIDERS.md) (arXiv, Semantic Scholar, OpenAlex, PubMed, Europe PMC, CORE, DOAJ, ERIC, INSPIRE-HEP, zbMATH, BDTD, OASIS.BR, La Referencia) can be searched and counted with one request, with typed errors that say when to retry.
 - **Metadata lookup** from Semantic Scholar, CrossRef, OpenAlex, PubMed, Unpaywall and more when importing by DOI, and `item hydrate` to fill in empty fields (abstract, venue, date, authors, DOI) for items you already have, including published versions of arXiv preprints.
 - **Library health reports:** duplicates, missing PDFs, DOIs or abstracts, disk usage, and checking the citations in a LaTeX manuscript against the library.
 

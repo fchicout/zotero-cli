@@ -71,6 +71,8 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 
 ## Providers
 
+What each source can do (lookup, search, count, first page) is in the matrix in [PROVIDERS.md](PROVIDERS.md).
+
 | Provider | Used for | Endpoint | Terms / API documentation |
 | :--- | :--- | :--- | :--- |
 | Zotero Web API | Your library (every online command) | `api.zotero.org` | <https://www.zotero.org/support/dev/web_api/v3/start> |
@@ -83,8 +85,8 @@ Each source writes a question in its own query language. A `QuerySpec` (`terms`,
 | Europe PMC | Search and count (also preprints: bioRxiv, medRxiv, SSRN) | `www.ebi.ac.uk/europepmc` | <https://europepmc.org/RestfulWebService> |
 | CORE | Search | `api.core.ac.uk` | <https://core.ac.uk/terms> |
 | DOAJ | Search | `doaj.org/api` | <https://doaj.org/api/> |
-| DBLP | Search | `dblp.org` | <https://dblp.org/faq/> |
-| HAL | Search | `api.archives-ouvertes.fr` | <https://api.archives-ouvertes.fr/docs> |
+| DBLP | Metadata lookup | `dblp.org` | <https://dblp.org/faq/> |
+| HAL | Metadata lookup | `api.archives-ouvertes.fr` | <https://api.archives-ouvertes.fr/docs> |
 | INSPIRE-HEP | Search and count | `inspirehep.net` | <https://inspirehep.net/help/knowledge-base/terms-of-use> |
 | zbMATH Open | Search and count | `api.zbmath.org` | <https://zbmath.org/> |
 | ERIC | Search and count | `api.ies.ed.gov/eric` | <https://eric.ed.gov/> |

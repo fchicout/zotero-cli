@@ -18,7 +18,7 @@ zotero-cli report duplicates --export-plan duplicates_plan.csv
 ---
 
 ### `audit`
-Audits collection metadata completeness (e.g. missing DOIs, abstracts, titles, or PDFs).
+Audits collection metadata completeness (e.g. missing DOIs, abstracts, titles, or PDFs). The "DOI / arXiv ID" rule counts an item as having an identifier only when its DOI field is not empty or blank, or an arXiv ID is in `extra` or the URL; Zotero stores an empty DOI field as `""`, which is no identifier.
 
 **Usage:**
 ```bash
