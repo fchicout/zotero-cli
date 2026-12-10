@@ -91,7 +91,7 @@ Rules that follow from it: write tools preview by default (`--execute` on the CL
 
 Documented in full in `CONTRIBUTING.md` (the checks, tests, destructive-commands policy, pull requests) and `docs/COMPATIBILITY.md` (SemVer, deprecation, release trains). Key points relevant to code changes:
 
-- Branch naming: `feat/<issue-id>-<slug>`, `fix/...`, `chore/...`.
+- **Gitflow:** `develop` is the integration and default branch; `main` holds only released code. Work branches (`feat/<issue-id>-<slug>`, `fix/...`, `chore/...`, `docs/...`) start from `develop` and return to it by a squash pull request. A release is a version-bump PR on `develop`, then a PR `develop` to `main` merged with a **merge commit**, then the `vX.Y.Z` tag on `main`. A `hotfix/<issue-id>-<slug>` branches from `main`, goes to `main`, is tagged, and `main` is then merged back into `develop`. `release/X.Y.x` branches carry patch releases of older lines. Never push work straight to `main`.
 - Before committing, code must pass the full gate: `ruff check .`, `ruff format --check .`, `mypy .`, `bandit -r src/`, the `pip-audit` dependency audit, `pytest tests/unit`, and any relevant integration/e2e tests.
 - Commit style: `type(scope): description (Issue #ID)`.
 - A new or changed capability follows the interface-parity mandate above: library call, CLI command, MCP tool or a recorded reason, and a row in `core/surface.py`.

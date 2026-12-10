@@ -51,7 +51,7 @@ Work ships in trains, one version class at a time:
 2. **Then the next minor.** `x.(y+1).0` opens only when no patch work is left for `x.y`. It carries additions and deprecation warnings, then returns to patch releases.
 3. **Majors last.** `(x+1).0.0` is cut only when no minor work is left for `x`. It removes what earlier minors deprecated and flips the defaults they announced.
 
-`main` is always the next release, so a change merges only when its class matches the open train. Issues carry a `semver: patch|minor|major` (or `no-release`) label and a milestone for their release.
+`develop` is always the next release (`main` holds only what has shipped), so a change merges only when its class matches the open train. Issues carry a `semver: patch|minor|major` (or `no-release`) label and a milestone for their release.
 
 ## Security fixes
 
