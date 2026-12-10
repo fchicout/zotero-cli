@@ -57,7 +57,8 @@ MIXED: List[Dict[str, Any]] = [{"tag": "keep"}, {"tag": "auto", "type": 1}, {"ta
 def test_remove_keeps_the_other_tags_and_their_type(world):
     change = world.service.remove_tags(item("A", MIXED), ["drop"])
 
-    assert change.applied and change.removed == ["drop"]
+    assert change.applied
+    assert change.removed == ["drop"]
     assert world.written() == [{"tag": "keep"}, {"tag": "auto", "type": 1}]
     assert world.items.update_item_metadata.call_args[0][:2] == ("A", 3)
 
@@ -65,29 +66,34 @@ def test_remove_keeps_the_other_tags_and_their_type(world):
 def test_remove_is_case_sensitive(world):
     change = world.service.remove_tags(item("A", MIXED), ["DROP"])
 
-    assert change.removed == [] and change.not_present == ["DROP"]
+    assert change.removed == []
+    assert change.not_present == ["DROP"]
     world.items.update_item_metadata.assert_not_called()
 
 
 def test_removing_a_tag_that_is_not_there_writes_nothing(world):
     change = world.service.remove_tags(item("A", MIXED), ["drop", "gone"])
 
-    assert change.removed == ["drop"] and change.not_present == ["gone"]
+    assert change.removed == ["drop"]
+    assert change.not_present == ["gone"]
     assert change.remaining == ["keep", "auto"]
 
 
 def test_remove_preview_writes_nothing(world):
     change = world.service.remove_tags(item("A", MIXED), ["drop"], execute=False)
 
-    assert not change.applied and change.removed == ["drop"]
+    assert not change.applied
+    assert change.removed == ["drop"]
     world.items.update_item_metadata.assert_not_called()
 
 
 def test_a_refused_write_is_a_conflict(world):
     world.items.update_item_metadata.return_value = False
 
+    target = item("A", MIXED)
+
     with pytest.raises(Conflict):
-        world.service.remove_tags(item("A", MIXED), ["drop"])
+        world.service.remove_tags(target, ["drop"])
 
 
 def test_the_old_bool_api_still_works(world):
@@ -160,7 +166,8 @@ def test_rename_keeps_type_and_previews_by_default(world):
 
     preview = world.service.rename_tags("auto", "auto2")
 
-    assert preview[0].added == ["auto2"] and not preview[0].applied
+    assert preview[0].added == ["auto2"]
+    assert not preview[0].applied
     world.items.update_item_metadata.assert_not_called()
     world.service.rename_tags("auto", "auto2", execute=True)
     assert {"tag": "auto2", "type": 1} in world.written()
@@ -171,7 +178,8 @@ def test_rename_into_an_existing_tag_merges(world):
 
     [change] = world.service.rename_tags("old", "new", execute=True)
 
-    assert change.added == [] and world.written() == [{"tag": "new"}]
+    assert change.added == []
+    assert world.written() == [{"tag": "new"}]
 
 
 def test_rename_in_a_collection_skips_items_without_the_tag(world):
