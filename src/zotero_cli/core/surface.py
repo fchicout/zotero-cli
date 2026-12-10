@@ -17,6 +17,11 @@ from typing import Dict, Optional
 _I = "zotero_cli.core.interfaces"
 _S = "zotero_cli.core.services"
 
+# Why a command has no MCP tool; shared by several commands.
+_DELETES = "not offered: deletes for good"
+_WRITES_A_PATH = "not offered: writes a path the caller chooses"
+_READS_A_PATH = "not offered: reads a path the caller chooses"
+
 
 @dataclass(frozen=True)
 class Surface:
@@ -38,28 +43,28 @@ SURFACE: Dict[str, Surface] = {
     ),
     "collection delete": Surface(
         f"{_S}.collection_service:CollectionService.delete_collection",
-        note="not offered: deletes for good",
+        note=_DELETES,
     ),
     "collection clean": Surface(
         f"{_S}.collection_service:CollectionService.plan_clean",
-        note="not offered: deletes for good",
+        note=_DELETES,
     ),
     "collection purge": Surface(
         f"{_S}.purge_service:PurgeService.purge_collection_assets",
-        note="not offered: deletes for good",
+        note=_DELETES,
     ),
     "collection backup": Surface(
         f"{_S}.backup_service:BackupService.backup_collection",
-        note="not offered: writes a path the caller chooses",
+        note=_WRITES_A_PATH,
     ),
     "collection export": Surface(
         f"{_S}.export_service:ExportService.export_collection",
-        note="not offered: writes a path the caller chooses",
+        note=_WRITES_A_PATH,
     ),
     # --- import ---
     "import file": Surface(
         f"{_S}.import_service:ImportService.import_papers",
-        note="not offered: reads a path the caller chooses",
+        note=_READS_A_PATH,
     ),
     "import arxiv": Surface(f"{_S}.import_service:ImportService.import_papers", "import_arxiv"),
     "import doi": Surface(f"{_S}.import_service:ImportService.import_papers", "import_doi"),
@@ -83,9 +88,7 @@ SURFACE: Dict[str, Surface] = {
         f"{_I}:ItemRepository.delete_item",
         note="not offered: deletes for good (trash_item is offered)",
     ),
-    "item purge": Surface(
-        f"{_S}.purge_service:PurgeService.purge_item_assets", note="not offered: deletes for good"
-    ),
+    "item purge": Surface(f"{_S}.purge_service:PurgeService.purge_item_assets", note=_DELETES),
     "item merge": Surface(
         f"{_S}.merge_service:MergeService.merge", note="not offered: merges and deletes items"
     ),
@@ -101,7 +104,7 @@ SURFACE: Dict[str, Surface] = {
     "item pdf fetch": Surface(f"{_S}.pdf_finder_service:PDFFinderService.fetch_pdfs", "fetch_pdf"),
     "item pdf attach": Surface(
         f"{_I}:AttachmentRepository.upload_attachment",
-        note="not offered: reads a path the caller chooses",
+        note=_READS_A_PATH,
     ),
     "item pdf strip": Surface(
         f"{_S}.purge_service:PurgeService.purge_item_assets",
@@ -111,9 +114,7 @@ SURFACE: Dict[str, Surface] = {
     "search": Surface(f"{_S}.search_service:SearchService.search", "search_items"),
     "tag list": Surface(f"{_S}.tag_service:TagService.list_tags", "list_tags"),
     "tag add": Surface(f"{_S}.tag_service:TagService.add_tags_to_item", "add_tags"),
-    "tag purge": Surface(
-        f"{_S}.purge_service:PurgeService.purge_tags", note="not offered: deletes for good"
-    ),
+    "tag purge": Surface(f"{_S}.purge_service:PurgeService.purge_tags", note=_DELETES),
     "storage checkout": Surface(
         f"{_S}.storage_service:StorageService.checkout_items",
         note="not offered: moves files to a path the caller chooses",
@@ -150,7 +151,7 @@ SURFACE: Dict[str, Surface] = {
     ),
     "system backup": Surface(
         f"{_S}.backup_service:BackupService.backup_system",
-        note="not offered: writes a path the caller chooses",
+        note=_WRITES_A_PATH,
     ),
     "system verify": Surface(
         f"{_S}.verify_service:VerifyService.verify_archive",
