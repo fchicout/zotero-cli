@@ -4,6 +4,10 @@ zotero-cli is one piece of software with three faces: **a command line**, **a Py
 
 This page says, for every command, which library call does the job and which MCP tool offers it. It is generated from `src/zotero_cli/core/surface.py` and a test keeps it true: a new command without a row fails the tests, every entry point must import, and every MCP tool named must exist. `zotero-cli schema` carries each row too (`library` and `mcp_tool` on every command), so an agent can find the call from the command it knows.
 
+## The mandate
+
+Parity between the three faces is a rule for every change, not a goal for later: a feature is finished only when it is a library call, a command and an MCP tool, or `core/surface.py` records why there is no tool. The accepted reasons are that the command deletes for good, reads or writes a path the caller chooses, changes local state (the job queue, configuration), or is a server. Everything else is offered. A write tool previews unless `execute=true`, and exists only when the server is started with `--allow-write`. `mcp install claude|opencode|agy` puts the server into a client's configuration. [CONTRIBUTING.md](../CONTRIBUTING.md) says what a change must contain; [COMPATIBILITY.md](COMPATIBILITY.md) says the tool names and library entry points are public surface.
+
 ## The matrix
 
 <!-- interface-matrix:begin -->

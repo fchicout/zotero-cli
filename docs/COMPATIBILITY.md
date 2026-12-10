@@ -13,6 +13,8 @@ A change to any of these is a breaking change and waits for the next major relea
 | Commands and options | Command, verb and flag names, and what arguments they take. |
 | Safety defaults | Whether a command writes or only previews by default. A command that previews until `--execute` keeps doing so. |
 | Machine-readable output | Field names and value types in `--format json` and `--format csv` output, and in JSON reports. New fields may appear in a minor release; consumers should ignore fields they don't know. |
+| MCP tools | The names of the MCP tools, their arguments and the shape of what they return (`zotero-cli mcp serve`), and which of them need `--allow-write`. A write tool keeps previewing until `execute=true`; no tool that deletes for good is ever added without a major release. New optional arguments and new tools may appear in a minor release. |
+| Library entry points | The `library` entry point of each command in [INTERFACES.md](INTERFACES.md) (also `library` in `zotero-cli schema`). New optional parameters may appear in a minor release. |
 | Configuration | `config.toml` keys, and the `ZOTERO_*` and provider environment variables. |
 | Files written to disk | `.zaf` backup archives (manifest `format: zaf`, `version` 1.2) and the background job database (`jobs.sqlite`). |
 

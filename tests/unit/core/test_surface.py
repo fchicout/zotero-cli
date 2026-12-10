@@ -106,4 +106,6 @@ def test_the_docs_show_the_same_matrix():
 
     assert BEGIN in text
     assert END in text
-    assert text.split(BEGIN)[1].split(END)[0].strip() == _table()
+    shown = text.split(BEGIN)[1].split(END)[0].strip()
+
+    assert shown == _table(), "run: python scripts/render_interfaces.py"

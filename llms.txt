@@ -9,7 +9,8 @@
 - **Destructive commands preview first.** `collection clean`, `collection delete --recursive`, `item delete`, `item merge`, `item hydrate`, `item pdf strip`, `tag purge`, `storage checkout` and `system restore` only show what they would do until you pass `--execute`. Never add `--execute` without the user asking for the change.
 - **Exit codes:** 0 success (an empty result is success), 1 error, 2 usage error, 3 not found, 4 authentication, 5 unavailable (network, service, rate limit), 6 conflict, 7 partial failure, 130 interrupted. Errors are one `Error: ...` line on stderr; `-v` adds the traceback. A failed search or count in a provider is exit 5, never "0 results".
 - **Configuration:** `~/.config/zotero-cli/config.toml` (Linux/macOS) or `%APPDATA%\zotero-cli\config.toml`; environment variables `ZOTERO_API_KEY`, `ZOTERO_LIBRARY_ID`, `ZOTERO_LIBRARY_TYPE`, `ZOTERO_USER_ID`. `zotero-cli init` writes it. Never print or commit API keys.
-- **Do not start servers from an agent:** `zotero-cli serve` (local HTTP API) and `zotero-cli mcp serve` (read-only MCP server) are started by a person or their client configuration.
+- **Three interfaces, kept in parity:** every capability is a library call (`core/services/`), a CLI command and an MCP tool, or `core/surface.py` records why there is no tool (it deletes for good, takes a caller-chosen path, changes local state, or is a server). Write tools over MCP exist only with `mcp serve --allow-write` and preview unless `execute=true`. `zotero-cli mcp install claude|opencode|agy` configures the server in a client.
+- **Do not start servers from an agent:** `zotero-cli serve` (local HTTP API) and `zotero-cli mcp serve` (MCP server; read-only unless started with `--allow-write`) are started by a person or their client configuration.
 
 ## Documentation
 
