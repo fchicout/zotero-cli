@@ -153,7 +153,7 @@ def test_an_open_end_is_a_star_and_several_languages_are_an_or_group(client):
 
 
 def test_the_limited_question_reaches_the_search_path(client):
-    mock_response = MagicMock()
+    mock_response = MagicMock(spec=["json"])
     mock_response.json.return_value = {"total": 1, "results": []}
 
     with patch.object(client, "_get", return_value=mock_response) as mock_get:

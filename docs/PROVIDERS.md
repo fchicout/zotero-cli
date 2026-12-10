@@ -19,15 +19,9 @@ Kept equal to the code by a test (`tests/unit/core/test_provider_docs.py`). "Loo
 | PubMed | `GatewayFactory.get_pubmed_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
 | Europe PMC | `GatewayFactory.get_europepmc_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
 | CORE | `GatewayFactory.get_core_client()` | yes | yes | yes | yes | anywhere only | no | no |
-<<<<<<< HEAD
-| DOAJ | `GatewayFactory.get_doaj_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| DOAJ | `GatewayFactory.get_doaj_client()` | yes | yes | yes | yes | title and abstract | yes | yes (the journal's language, not the article's) |
 | ERIC | `GatewayFactory.get_eric_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
 | INSPIRE-HEP | `GatewayFactory.get_inspire_hep_client()` | yes | yes | yes | yes | title and abstract | yes | no |
-=======
-| DOAJ | `GatewayFactory.get_doaj_client()` | yes | yes | yes | yes | title and abstract | yes | yes (the journal's language, not the article's) |
-| ERIC | `GatewayFactory.get_eric_client()` | yes | yes | yes | yes | title and abstract | no | no |
-| INSPIRE-HEP | `GatewayFactory.get_inspire_hep_client()` | yes | yes | yes | yes | title and abstract | no | no |
->>>>>>> 5ab6acd (fix(doaj): year window and language limits in build_query (Issue #805))
 | zbMATH Open | `GatewayFactory.get_zbmath_client()` | yes | yes | yes | yes | title and abstract | no | no |
 | BDTD | `GatewayFactory.get_bdtd_client()` | yes | yes | yes | yes | anywhere only | no | no |
 | OASIS.BR | `GatewayFactory.get_oasisbr_client()` | no | yes | yes | yes | anywhere only | no | no |
