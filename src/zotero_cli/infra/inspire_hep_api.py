@@ -6,9 +6,11 @@ from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
 from zotero_cli.infra.paged_search import PagedSearchClient
 
@@ -25,6 +27,7 @@ _FIELDS = (
 class InspireHEPAPIClient(PagedSearchClient, MetadataProvider):
     provider_name = "INSPIRE-HEP"
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    supported_limits = frozenset({LIMIT_YEARS})  # no language field was found (Issue #803)
 
     def __init__(self) -> None:
         # INSPIRE-HEP base URL
@@ -65,7 +68,10 @@ class InspireHEPAPIClient(PagedSearchClient, MetadataProvider):
 
     def build_query(self, spec: QuerySpec) -> str:
         """INSPIRE's own query language: `t` is the title, `ab` the abstract, and the operators
-        are lower-case (Issue #745)."""
+        are lower-case (Issue #745). `date 2020->2024` limits the years (`date 2020->` and
+        `date ->2024` for an open end; Issue #803). INSPIRE has no language field, so a language
+        limit is reported as not applied."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
@@ -73,7 +79,13 @@ class InspireHEPAPIClient(PagedSearchClient, MetadataProvider):
                 return f"t {word} or ab {word}"
             return word
 
-        return combine(spec, term_expression, any_operator="or", all_operator="and")
+        clauses = []
+        if LIMIT_YEARS in self.applied_limits(spec):
+            low = "" if spec.year_from is None else spec.year_from
+            high = "" if spec.year_to is None else spec.year_to
+            clauses.append(f"date {low}->{high}")
+        question = combine(spec, term_expression, any_operator="or", all_operator="and")
+        return with_limits(question, clauses, "and")
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False
