@@ -11,9 +11,12 @@ from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_LANGUAGES,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
 from zotero_cli.infra.base_api_client import is_not_found
 from zotero_cli.infra.paged_search import PagedSearchClient
@@ -55,9 +58,19 @@ class DOAJAPIClient(PagedSearchClient, MetadataProvider):
             return None
 
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    supported_limits = frozenset({LIMIT_YEARS, LIMIT_LANGUAGES})
+    # DOAJ stores no language per article: the language limit is the journal's (Issue #805).
+    limit_notes = {LIMIT_LANGUAGES: "the journal's language, not the article's"}
+
+    def language_values(self, spec: QuerySpec) -> List[str]:
+        """`bibjson.journal.language` takes upper-case ISO 639-1 codes."""
+        return [code.upper() for code in spec.languages]
 
     def build_query(self, spec: QuerySpec) -> str:
-        """DOAJ's search syntax: `bibjson.title:` and `bibjson.abstract:` (Issue #751)."""
+        """DOAJ's search syntax: `bibjson.title:` and `bibjson.abstract:` (Issue #751). The
+        limits are fielded terms ANDed to the question (Issue #805): `bibjson.year:[2020 TO 2024]`
+        (`*` for an open end) and `bibjson.journal.language:EN`."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
@@ -65,7 +78,16 @@ class DOAJAPIClient(PagedSearchClient, MetadataProvider):
                 return f"bibjson.title:{word} OR bibjson.abstract:{word}"
             return word
 
-        return combine(spec, term_expression)
+        applied = self.applied_limits(spec)
+        clauses = []
+        if LIMIT_YEARS in applied:
+            low = "*" if spec.year_from is None else spec.year_from
+            high = "*" if spec.year_to is None else spec.year_to
+            clauses.append(f"bibjson.year:[{low} TO {high}]")
+        if LIMIT_LANGUAGES in applied:
+            codes = [f"bibjson.journal.language:{code}" for code in self.language_values(spec)]
+            clauses.append(codes[0] if len(codes) == 1 else f"({' OR '.join(codes)})")
+        return with_limits(combine(spec, term_expression), clauses)
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False

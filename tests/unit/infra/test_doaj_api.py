@@ -120,3 +120,43 @@ def test_count_returns_total(client):
 
     assert total == 4242
     assert mock_get.call_args.kwargs["params"]["pageSize"] == 1
+
+
+# --- Issue #805: year window and language limits (the language is the journal's) ---------------------
+
+
+def _limited():
+    from zotero_cli.core.query_spec import QuerySpec
+
+    return QuerySpec(("agile",), year_from=2020, year_to=2024, languages=("en",))
+
+
+def test_doaj_applies_both_limits_and_says_the_language_is_the_journals(client):
+    assert client.applied_limits(_limited()) == {"years", "languages"}
+    assert "journal" in client.limit_notes["languages"]
+
+
+def test_the_limits_are_fielded_terms_anded_to_the_question(client):
+    assert client.build_query(_limited()) == (
+        "(bibjson.title:agile OR bibjson.abstract:agile) AND bibjson.year:[2020 TO 2024]"
+        " AND bibjson.journal.language:EN"
+    )
+
+
+def test_an_open_end_is_a_star_and_several_languages_are_an_or_group(client):
+    from zotero_cli.core.query_spec import QuerySpec
+
+    query = client.build_query(QuerySpec(("agile",), year_from=2020, languages=("en", "pt")))
+
+    assert "bibjson.year:[2020 TO *]" in query
+    assert query.endswith("AND (bibjson.journal.language:EN OR bibjson.journal.language:PT)")
+
+
+def test_the_limited_question_reaches_the_search_path(client):
+    mock_response = MagicMock(spec=["json"])
+    mock_response.json.return_value = {"total": 1, "results": []}
+
+    with patch.object(client, "_get", return_value=mock_response) as mock_get:
+        client.count(client.build_query(_limited()))
+
+    assert "bibjson.journal.language%3AEN" in str(mock_get.call_args)
