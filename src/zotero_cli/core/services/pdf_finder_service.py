@@ -1,11 +1,27 @@
 import logging
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from zotero_cli.core.interfaces import AttachmentRepository, ItemRepository, PDFResolver
 from zotero_cli.core.models import Job
 from zotero_cli.core.services.job_queue_service import JobQueueService
+from zotero_cli.core.services.pdf_fetch_result import (
+    ATTACHED,
+    FAILED,
+    PENDING,
+    PdfFetchResult,
+    pdf_fetch_result,
+)
 from zotero_cli.core.utils.url_safety import looks_like_pdf
+
+__all__ = [
+    "ATTACHED",
+    "FAILED",
+    "PENDING",
+    "PDFFinderService",
+    "PdfFetchResult",
+    "pdf_fetch_result",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +57,20 @@ class PDFFinderService:
         Enqueues a job to find and attach a PDF for the given item.
         """
         return self.job_queue.enqueue(item_key, "fetch_pdf", {})
+
+    def outcomes(self, jobs: Dict[str, int]) -> List[PdfFetchResult]:
+        """The results of the jobs of items (item key -> job ID) once they have run."""
+        return [
+            pdf_fetch_result(key, job_id, self.job_queue.get_job(job_id))
+            for key, job_id in jobs.items()
+        ]
+
+    async def fetch_pdfs(self, keys: Sequence[str]) -> List[PdfFetchResult]:
+        """Looks for a PDF for each item and attaches what it finds: one result per key,
+        in order. Nothing is printed; a failed item has a reason, not an exception."""
+        jobs = {key: self.enqueue_find_pdf(key) for key in dict.fromkeys(keys)}
+        await self.process_jobs()
+        return self.outcomes(jobs)
 
     async def process_jobs(self, count: Optional[int] = None) -> None:
         """

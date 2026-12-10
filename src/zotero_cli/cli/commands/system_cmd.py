@@ -24,7 +24,6 @@ from zotero_cli.core.zotero_item import ZoteroItem
 from zotero_cli.infra.factory import GatewayFactory
 
 if TYPE_CHECKING:
-    from zotero_cli.core.config import ZoteroConfig
     from zotero_cli.core.services.job_queue_service import JobQueueService
 
 console = Console()
@@ -38,64 +37,28 @@ class InfoCommand(BaseCommand):
         pass  # No extra args for info
 
     def execute(self, args: argparse.Namespace) -> None:
-        import platform
+        from zotero_cli.core.config import SETUP_HINT
+        from zotero_cli.infra.factory import GatewayFactory
 
-        from zotero_cli import __version__
-        from zotero_cli.core.config import (
-            default_storage_dir,
-            get_config,
-            get_config_path,
-            get_storage_dir,
-        )
-
-        config = get_config(args.config)
+        info = GatewayFactory.describe_environment(args.config, user_flag(args))
 
         print("--- Zotero CLI Info ---")
-        print(f"Version:     {__version__}")
-        print(f"Python:      {platform.python_version()}")
-        print(f"Platform:    {platform.platform()}")
-        print(f"Config Path: {get_config_path() or 'None (using defaults/env)'}")
-        print(f"State Dir:   {get_storage_dir()}")
-        print(f"Log File:    {default_storage_dir() / 'logs' / 'zotero-cli.log'}")
-        print(f"Library ID:  {config.library_id or 'not set'}")
-        type_note = "" if config.library_type_set else " (not set; see Endpoint)"
-        print(f"Library Type: {config.library_type}{type_note}")
-        print(f"Zotero API Key: {'********' if config.api_key else 'NOT SET'}")
+        print(f"Version:     {info.version}")
+        print(f"Python:      {info.python}")
+        print(f"Platform:    {info.platform}")
+        print(f"Config Path: {info.config_path or 'None (using defaults/env)'}")
+        print(f"State Dir:   {info.state_dir}")
+        print(f"Log File:    {info.log_file}")
+        print(f"Library ID:  {info.library_id or 'not set'}")
+        type_note = "" if info.library_type_set else " (not set; see Endpoint)"
+        print(f"Library Type: {info.library_type}{type_note}")
+        print(f"Zotero API Key: {'********' if info.api_key_set else 'NOT SET'}")
         # The library requests actually go to (Issue #397).
-        endpoint = self._endpoint(config, user_flag(args))
-        print(f"Endpoint:    {endpoint}")
-        # Derived from the active library_id/library_type above, not the
-        # separately-stored config.target_group_url - that field is only
-        # ever consulted as a fallback when library_id itself is unset
-        # (see ZoteroConfig.resolve_library_target), so once library_id is
-        # set (e.g. by `system switch`, which never touches
-        # target_group_url) printing target_group_url here could silently
-        # point at a different group than the one actually active (Issue
-        # #209). Deriving it from library_id instead makes drift
-        # impossible: this line always matches "Library ID" above it.
-        if config.library_type == "group" and config.library_id:
-            print(f"Group URL:   https://www.zotero.org/groups/{config.library_id}")
-        if not config.api_key or endpoint.startswith("not configured"):
-            from zotero_cli.core.config import SETUP_HINT
-
+        print(f"Endpoint:    {info.endpoint}")
+        if info.group_url:
+            print(f"Group URL:   {info.group_url}")
+        if not info.configured:
             print(f"\nNot configured yet. {SETUP_HINT}")
-
-    @staticmethod
-    def _endpoint(config: "ZoteroConfig", force_user: bool) -> str:
-        from zotero_cli.core.exceptions import ZoteroCliError
-        from zotero_cli.core.runtime import is_offline_mode
-        from zotero_cli.infra.repository_factory import RepositoryFactory
-
-        if is_offline_mode():
-            return f"local database {config.database_path or '(database_path not set)'}"
-        if not config.api_key:
-            return "not configured (no API key)"
-        try:
-            library_id, library_type = RepositoryFactory.resolve_target(config, force_user)
-        except ZoteroCliError:
-            return "not configured (no library)"
-        prefix = "users" if library_type == "user" else "groups"
-        return f"https://api.zotero.org/{prefix}/{library_id}"
 
 
 def _add_info_verb(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -753,14 +716,10 @@ class SystemCommand(BaseCommand):
             console.print(table)
 
         elif args.jobs_verb == "retry":
-            job = job_service.repo.get_job(args.id)
-            if not job:
+            if not job_service.get_job(args.id):
                 raise NotFound(f"Job {args.id} not found.")
 
-            job.status = "PENDING"
-            job.attempts = 0
-            job.next_retry_at = None
-            if job_service.repo.update_job(job):
+            if job_service.retry_job(args.id):
                 console.print(f"[green]Job {safe_markup(args.id)} reset to PENDING.[/green]")
             else:
                 raise ZoteroCliError(f"Failed to update job {args.id}.")

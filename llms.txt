@@ -16,6 +16,7 @@
 - [README](README.md): what it does, install, a command table.
 - [User guide](docs/USER_GUIDE.md) and [setup guide](docs/SETUP_GUIDE.md): configuration and everyday tasks.
 - [Command reference](docs/commands/item.md): one file per noun (`item`, `collection`, `tag`, `search`, `import`, `report`, `storage`, `system`, `init`, `serve`, `schema`, `mcp`) in `docs/commands/`; per-verb specs are in `docs/help_specs/`.
+- [Interfaces](docs/INTERFACES.md): every CLI command with the library call that does the same job and the MCP tool that offers it (also in `zotero-cli schema` as `library` and `mcp_tool`).
 - [Providers](docs/PROVIDERS.md): which external sources can be searched, counted and looked up, how to ask a question (`QuerySpec`), the errors and their attributes, retries, deadline and pacing, Semantic Scholar key lifecycle, and how to add a source.
 - [Data sources](docs/DATA_SOURCES.md): endpoints, terms, request limits per host, query dialects.
 - [Exit codes](docs/EXIT_CODES.md): every exit status.

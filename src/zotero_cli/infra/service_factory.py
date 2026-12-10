@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from zotero_cli.core.services.import_service import ImportService
     from zotero_cli.core.services.integrity_service import IntegrityService
     from zotero_cli.core.services.job_queue_service import JobQueueService
+    from zotero_cli.core.services.library_report_service import LibraryReportService
     from zotero_cli.core.services.merge_service import MergeService
     from zotero_cli.core.services.pdf_finder_service import PDFFinderService
     from zotero_cli.core.services.purge_service import PurgeService
@@ -141,6 +142,20 @@ class ServiceFactory:
         from zotero_cli.core.services.restore_service import RestoreService
 
         return RestoreService(gateway, gateway, gateway, gateway, library=_library_of(gateway))
+
+    @staticmethod
+    def get_library_report_service(
+        config: Optional[ZoteroConfig] = None,
+        force_user: bool = False,
+        offline: Optional[bool] = None,
+        gateway: Optional["ZoteroGateway"] = None,
+    ) -> "LibraryReportService":
+        """`gateway`: one that is already open is reused instead of building another."""
+        if gateway is None:
+            gateway = RepositoryFactory.get_zotero_gateway(config, force_user, offline=offline)
+        from zotero_cli.core.services.library_report_service import LibraryReportService
+
+        return LibraryReportService(gateway, gateway)
 
     @staticmethod
     def get_integrity_service(
