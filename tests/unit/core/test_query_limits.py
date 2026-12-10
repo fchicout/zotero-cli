@@ -115,8 +115,11 @@ def test_strict_limits_is_a_flag():
 
 
 def test_a_spec_with_limits_is_still_hashable_and_equal():
-    assert spec(year_from=2020, languages=("en",)) == spec(year_from=2020, languages=["en"])
-    assert hash(spec(year_from=2020)) == hash(spec(year_from=2020))
+    from_tuple = spec(year_from=2020, languages=("en",))
+    from_list = spec(year_from=2020, languages=["en"])
+
+    assert from_tuple == from_list
+    assert hash(from_tuple) == hash(from_list)
 
 
 # --- what a provider applies --------------------------------------------------------------------

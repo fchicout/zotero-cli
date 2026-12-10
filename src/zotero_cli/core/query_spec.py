@@ -169,5 +169,7 @@ def split_limits(query: str) -> Tuple[str, Dict[str, str]]:
     question, mark, carried = query.partition(_LIMITS_MARK)
     if not mark:
         return query, {}
-    limits = dict(pair.split("=", 1) for pair in carried.split(";") if "=" in pair)
+    limits = {
+        pair.partition("=")[0]: pair.partition("=")[2] for pair in carried.split(";") if "=" in pair
+    }
     return question, limits
