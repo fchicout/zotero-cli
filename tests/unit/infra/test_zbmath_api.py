@@ -131,3 +131,51 @@ def test_the_dialect_uses_pipes_and_ampersands(client):
         "(ti:a | ab:a) & (ti:b | ab:b)"
     )
     assert client.build_query(QuerySpec(("a", "b"), fields=FIELDS_ANYWHERE)) == "a | b"
+
+
+# --- Issue #804: year window and language limits ----------------------------------------------------
+
+LIMITED = QuerySpec(("agile",), year_from=2020, year_to=2024, languages=("en",))
+
+
+def test_zbmath_applies_both_limits(client):
+    assert client.applied_limits(LIMITED) == {"years", "languages"}
+
+
+def test_the_limits_are_fielded_terms_anded_with_an_ampersand(client):
+    assert client.build_query(LIMITED) == ("(ti:agile | ab:agile) & py:2020-2024 & la:English")
+
+
+def test_an_open_end_leaves_that_side_of_the_dash_empty(client):
+    assert client.build_query(QuerySpec(("agile",), year_from=2020)).endswith("& py:2020-")
+    assert client.build_query(QuerySpec(("agile",), year_to=2024)).endswith("& py:-2024")
+
+
+def test_several_languages_are_an_or_group_of_english_names(client):
+    query = client.build_query(QuerySpec(("agile",), languages=("en", "de")))
+
+    assert query.endswith("& (la:English | la:German)")
+
+
+def test_a_language_it_has_no_name_for_is_left_out_and_strict_refuses(client):
+    from zotero_cli.core.query_spec import Unsupported
+
+    strict = QuerySpec(("agile",), languages=("xx",), strict_limits=True)
+
+    assert client.build_query(QuerySpec(("agile",), languages=("xx",))) == "ti:agile | ab:agile"
+    with pytest.raises(Unsupported, match="languages"):
+        client.build_query(strict)
+
+
+def test_the_limited_question_is_the_search_string(client, monkeypatch):
+    seen: dict = {}
+
+    def get(endpoint="", params=None, deadline=None):
+        seen.update(params=params)
+        return _Answer({"status": {"nr_total_results": 0}, "result": []})
+
+    monkeypatch.setattr(client, "_get", get)
+
+    client.count(client.build_query(LIMITED))
+
+    assert seen["params"]["search_string"].endswith("& la:English")
