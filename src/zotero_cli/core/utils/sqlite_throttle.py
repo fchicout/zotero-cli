@@ -18,6 +18,7 @@ from typing import Callable, List
 from zotero_cli.core.utils.throttle_state import State, T, _read_state, _reserve
 
 BUSY_TIMEOUT = 30.0  # seconds a caller waits for another writer before giving up
+_SETUP_RETRY = 0.02  # seconds between two tries to set a new file up
 _IMPORTED = "files_imported"
 
 _SCHEMA = """
@@ -43,11 +44,25 @@ class SqliteBackend:
         self._clock = clock
         self._local = threading.local()  # one connection per thread, opened on first use
         self._path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with closing(self._connect()) as db:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(_SCHEMA)
+        self._set_up()
         if import_from is not None:
             self._import_files(Path(import_from))
+
+    def _set_up(self) -> None:
+        """Puts the file in WAL mode and makes the tables. Changing the journal mode does not wait
+        for the busy timeout, so several processes that start together on a new file try again
+        until one has done it, for as long as a caller would wait for a writer."""
+        deadline = time.monotonic() + BUSY_TIMEOUT
+        while True:
+            try:
+                with closing(self._connect()) as db:
+                    db.execute("PRAGMA journal_mode=WAL")
+                    db.executescript(_SCHEMA)
+                return
+            except sqlite3.OperationalError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(_SETUP_RETRY)
 
     def _db(self) -> sqlite3.Connection:
         """This thread's connection. A connection may not be shared between threads, nor carried
