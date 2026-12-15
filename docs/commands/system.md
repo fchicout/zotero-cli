@@ -24,6 +24,17 @@ zotero-cli system groups
 
 ---
 
+### `throttle`
+Show where each search source stands with the request throttle shared by this user's zotero-cli processes: whether it asked to be left alone (and for how many seconds), the requests in flight, and how much of a counted day or month allowance is used (CORE, Unpaywall). By default only the sources where something is going on; `--all` lists every one. Reads the shared state and changes nothing.
+
+**Usage:**
+```bash
+zotero-cli system throttle
+zotero-cli system throttle --all --format ndjson
+```
+
+---
+
 ### `check`
 Runs lightweight, read-only connectivity/credential checks against Zotero, Semantic Scholar, Unpaywall, and PubMed/NCBI. A refused Semantic Scholar key is reported with the reminder that Semantic Scholar removes a key not used for 60 days, and where to request a new one.
 

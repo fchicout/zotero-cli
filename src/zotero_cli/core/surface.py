@@ -147,6 +147,9 @@ SURFACE: Dict[str, Surface] = {
         "zotero_cli.infra.environment_info:describe_environment", "get_environment_info"
     ),
     "system groups": Surface(f"{_I}:ZoteroGateway.get_user_groups", "list_groups"),
+    "system throttle": Surface(
+        "zotero_cli.core.utils.throttle_status:throttle_status", "throttle_status"
+    ),
     "system check": Surface(
         f"{_S}.diagnostics_service:DiagnosticsService.run_checks",
         note="not offered: it contacts third-party services, and every MCP tool is closed-world",

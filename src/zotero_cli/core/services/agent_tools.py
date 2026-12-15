@@ -49,6 +49,7 @@ TOOL_COMMANDS: Dict[str, Optional[str]] = {
     "audit_collection": "report audit",
     "get_environment_info": "system info",
     "list_groups": "system groups",
+    "throttle_status": "system throttle",
     "list_jobs": "system jobs list",
 }
 
@@ -486,6 +487,17 @@ class AgentTools:
         """Which version runs, and which library requests go to (as `system info`). It does
         not check connectivity, and never reports the API key or file paths."""
         return self._need_sources().environment()
+
+    def throttle_status(self, only_active: bool = True) -> Record:
+        """Where each source stands with the request throttle shared by this machine's zotero-cli
+        processes (as `system throttle`): whether it asked to be left alone and for how long,
+        the requests in flight, and how much of a counted day or month allowance is used. Read
+        it before starting a long search job. By default only the sources where something is
+        going on; `only_active` false lists every source."""
+        from zotero_cli.core.utils.throttle_status import throttle_status
+
+        rows = throttle_status(only_active=bool(only_active))
+        return {"returned": len(rows), "hosts": rows}
 
     def list_groups(self) -> Record:
         """The Zotero groups the account belongs to: id, name and the account's role (as
