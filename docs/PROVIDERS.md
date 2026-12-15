@@ -92,7 +92,7 @@ OpenAlex also reports its budget with every answer: `OpenAlexAPIClient.last_usag
 
 ## What the client does before it fails
 
-- **Pacing.** Requests to a host are spaced by the interval in the rate-policy table ([DATA_SOURCES.md](DATA_SOURCES.md#request-rates)), per process. `ZOTERO_CLI_SHARED_THROTTLE=1` shares the slots between the processes of one user on one machine; a program can pass its own backend with `HOST_THROTTLE.use_backend(...)` (`zotero_cli.core.utils.host_throttle`).
+- **Pacing.** Requests to a host are spaced by the interval in the rate-policy table ([DATA_SOURCES.md](DATA_SOURCES.md#request-rates)), for every process of one user on one machine (shared by default; `ZOTERO_CLI_SHARED_THROTTLE=0` keeps it per process). A refusal (HTTP 429, or a 502/503/504 with `Retry-After`) is remembered for the host, so the other callers wait it out too, and a host that allows one request at a time (arXiv) gets one. A program can pass its own backend with `HOST_THROTTLE.use_backend(...)` (`zotero_cli.core.utils.host_throttle`).
 - **Connection errors, timeouts and HTTP 502/503/504** are tried up to three times, waiting 2 s and then 4 s. Other 5xx are not retried.
 - **HTTP 429** is waited out at most twice, never more than 30 s each time, then raises `RateLimited` (or `QuotaExhausted` for a longer wait).
 - **Timeout** per request comes from the same table (10 s by default).

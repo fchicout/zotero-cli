@@ -36,11 +36,16 @@ def _no_external_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
 def _fresh_host_throttle() -> Iterator[Any]:
     """The request throttle is process-wide (Issue #715); one test's requests must not pace
     (and slow) the next one's."""
-    from zotero_cli.core.utils.host_throttle import HOST_THROTTLE
+    from zotero_cli.core.utils.host_throttle import HOST_THROTTLE, MemoryBackend
 
+    # A fresh in-memory backend per test: whatever the environment chose (a file shared with
+    # other processes, Issue #828) is not where unit tests keep their slots.
+    original = HOST_THROTTLE._backend
+    HOST_THROTTLE.use_backend(MemoryBackend())
     HOST_THROTTLE.reset()
     yield
     HOST_THROTTLE.reset()
+    HOST_THROTTLE.use_backend(original)
 
 
 @pytest.fixture(autouse=True)
