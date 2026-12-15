@@ -8,6 +8,7 @@ one is corrected in one place. `render_markdown()` produces the table in docs/DA
 and a test keeps the two equal."""
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Dict, Optional
 from urllib.parse import urlparse
 
@@ -15,6 +16,34 @@ DEFAULT_INTERVAL = 0.34
 DEFAULT_TIMEOUT = 10.0
 # Seconds every caller leaves a host alone after it refused a request and gave no Retry-After.
 DEFAULT_COOLDOWN = 30.0
+
+
+WINDOW_DAY = "day"
+WINDOW_MONTH = "month"
+
+
+@dataclass(frozen=True)
+class Allowance:
+    """How many requests a host allows over a day or a month (UTC), so that they can be counted
+    and a run stopped before the allowance is spent (Issue #829)."""
+
+    limit: int
+    window: str  # WINDOW_DAY or WINDOW_MONTH
+
+    def window_id(self, now: datetime) -> str:
+        """Names the window `now` is in; the count starts again when the name changes."""
+        return now.strftime("%Y-%m-%d" if self.window == WINDOW_DAY else "%Y-%m")
+
+    def resets_at(self, now: datetime) -> datetime:
+        """When the window `now` is in ends and the allowance comes back."""
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if self.window == WINDOW_DAY:
+            return start + timedelta(days=1)
+        first = start.replace(day=1)
+        return (first + timedelta(days=32)).replace(day=1)
+
+    def describe(self) -> str:
+        return f"{self.limit:,} requests a {self.window}"
 
 
 @dataclass(frozen=True)
@@ -31,6 +60,8 @@ class RatePolicy:
     max_concurrent: Optional[int] = None
     # How long the host is left alone after a refusal that gave no Retry-After (Issue #828).
     cooldown: float = DEFAULT_COOLDOWN
+    # The allowance, when it is a number the client can count (Issue #829); `quota` is its words.
+    allowance: Optional[Allowance] = None
     # Where the numbers come from: the provider's page, or why the project default is used.
     source: str = ""
 
@@ -76,11 +107,13 @@ _POLICIES = [
     RatePolicy(
         "api.core.ac.uk",
         quota="3,000 requests a month with a free key",
+        allowance=Allowance(3000, WINDOW_MONTH),
         source="https://core.ac.uk/services/api ; " + _PROJECT_DEFAULT,
     ),
     RatePolicy(
         "api.unpaywall.org",
         quota="100,000 requests a day",
+        allowance=Allowance(100_000, WINDOW_DAY),
         source="https://unpaywall.org/products/api ; " + _PROJECT_DEFAULT,
     ),
     RatePolicy(
@@ -136,8 +169,9 @@ def render_markdown() -> str:
     for policy in sorted(POLICIES.values(), key=lambda p: p.host):
         with_key = "" if policy.interval_with_key is None else f"{policy.interval_with_key:g}"
         parallel = "" if policy.max_concurrent is None else str(policy.max_concurrent)
+        quota = policy.quota + (" (counted here)" if policy.allowance else "")
         lines.append(
-            f"| `{policy.host}` | {policy.interval:g} | {with_key} | {policy.quota} "
+            f"| `{policy.host}` | {policy.interval:g} | {with_key} | {quota} "
             f"| {policy.timeout:g} | {parallel} | {policy.cooldown:g} | {policy.source} |"
         )
     return "\n".join(lines)
