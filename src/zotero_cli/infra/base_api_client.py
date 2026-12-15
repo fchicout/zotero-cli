@@ -218,6 +218,9 @@ class BaseAPIClient(ABC):
                 retry_after=retry_after,
             )
         resets_at = self._quota_resets_at(retry_after)
+        if self.policy.allowance is not None:
+            # The provider says it is spent: every caller sharing the count stops (Issue #829).
+            HOST_THROTTLE.exhaust(host_of(self.base_url), self.policy.allowance)
         when = f" It comes back at {resets_at:%Y-%m-%d %H:%M} UTC." if resets_at else ""
         return QuotaExhausted(
             f"{name} has used up its allowance (HTTP 429) while {doing}.{when}",
@@ -256,6 +259,7 @@ class BaseAPIClient(ABC):
             max_concurrent=self.policy.max_concurrent,
             lease_ttl=self.policy.timeout + _LEASE_MARGIN,
             max_wait=max_wait,
+            allowance=self.policy.allowance,
         )
 
     def _cool_host(self, seconds: float) -> None:

@@ -40,12 +40,25 @@ import uuid
 import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, Optional, Protocol, TextIO, TypeVar, cast
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Iterator,
+    Optional,
+    Protocol,
+    TextIO,
+    Tuple,
+    TypeVar,
+    cast,
+)
 from urllib.parse import urlparse
 
-from zotero_cli.core.exceptions import RateLimited
+from zotero_cli.core.exceptions import QuotaExhausted, RateLimited
 from zotero_cli.core.utils.notify import default_notify
+from zotero_cli.core.utils.rate_policies import Allowance
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +77,8 @@ MAX_COOLDOWN_WAIT = 30.0
 MAX_COOLDOWN = 24 * 3600.0
 # How often a caller that is waiting for a free place looks again.
 LEASE_POLL = 0.2
+# The share of an allowance after which its use is announced once (Issue #829).
+ALLOWANCE_NOTICE = 0.8
 
 # What a backend keeps for one host: a plain dict that any store can write as JSON.
 State = Dict[str, Any]
@@ -71,6 +86,7 @@ State = Dict[str, Any]
 # Where a host's record keeps its cool-down time and its places in flight.
 COOLDOWN_KEY = "cooldown"
 LEASES_KEY = "leases"
+USAGE_KEY = "usage"  # the requests counted against an allowance, and in which window
 T = TypeVar("T")
 
 
@@ -107,15 +123,47 @@ class Turn:
     cooling: bool  # the host asked to be left alone, and that decided the delay
     cooldown_left: float  # seconds the cooldown still has to run (0 when none)
     refused: bool  # the slot was not reserved: it would be further away than may be waited
+    used: int = 0  # requests counted in the allowance window, this one included
+    spent: bool = False  # refused because the allowance of the window is used up (Issue #829)
+
+
+@dataclass(frozen=True)
+class Usage:
+    """How much of a host's allowance this window has used."""
+
+    used: int
+    limit: int
+    resets_at: datetime
 
 
 # --- what is done to a host's record (pure: no clock, no storage) ---------------------------------
 
 
+# The window the allowance is counted in, and its limit: ("2026-12", 3000).
+Quota = Tuple[str, int]
+
+
+def used_in_window(state: State, window: str) -> int:
+    usage = state.get(USAGE_KEY) or {}
+    return int(usage.get("count", 0)) if usage.get("window") == window else 0
+
+
+def _book(state: State, window: str, count: int) -> None:
+    state[USAGE_KEY] = {"window": window, "count": count}
+
+
 def _reserve(
-    interval: float, max_wait: Optional[float], max_cooldown_wait: float
+    interval: float,
+    max_wait: Optional[float],
+    max_cooldown_wait: float,
+    quota: Optional[Quota] = None,
 ) -> Callable[[State, float], Turn]:
     def change(state: State, now: float) -> Turn:
+        used = 0
+        if quota is not None:
+            used = used_in_window(state, quota[0])
+            if used >= quota[1]:
+                return Turn(0.0, False, 0.0, True, used, True)
         cooling_until = float(state.get(COOLDOWN_KEY, 0.0))
         free = float(state.get("next", now))
         slot = max(now, free, cooling_until)
@@ -123,10 +171,13 @@ def _reserve(
         cooling = cooling_until > max(now, free)
         too_long = left > max_cooldown_wait or (max_wait is not None and slot - now > max_wait)
         if too_long:
-            return Turn(slot - now, cooling, left, True)
+            return Turn(slot - now, cooling, left, True, used)
         if interval > 0:
             state["next"] = slot + interval
-        return Turn(slot - now, cooling, left, False)
+        if quota is not None:
+            used += 1
+            _book(state, quota[0], used)
+        return Turn(slot - now, cooling, left, False, used)
 
     return change
 
@@ -138,6 +189,19 @@ def _cool(seconds: float) -> Callable[[State, float], float]:
         return until - now
 
     return change
+
+
+def _count(window: str) -> Callable[[State, float], int]:
+    def change(state: State, now: float) -> int:
+        used = used_in_window(state, window) + 1
+        _book(state, window, used)
+        return used
+
+    return change
+
+
+def _used_now(backend: "MemoryBackend", host: str, window: str) -> int:
+    return backend.transact(host, lambda state, now: used_in_window(state, window))
 
 
 def _cooldown_left(state: State, now: float) -> float:
@@ -280,13 +344,16 @@ class HostThrottle:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] | None = None,
         backend: Optional[ThrottleBackend] = None,
+        wall: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
         self._clock = clock
+        self._wall = wall  # names the day or month an allowance is counted in
         self._sleep = sleep
         self._backend: ThrottleBackend = backend or MemoryBackend(clock)
         # What a backend that only reserves cannot keep: cooldowns and leases, per process.
         self._local = MemoryBackend(clock)
         self._announced: Dict[str, float] = {}
+        self._usage_announced: Dict[str, str] = {}
 
     def use_backend(self, backend: ThrottleBackend) -> None:
         """Keeps the slots in `backend` from now on, for every client of this process."""
@@ -315,6 +382,7 @@ class HostThrottle:
         max_concurrent: Optional[int] = None,
         lease_ttl: float = 60.0,
         max_wait: Optional[float] = None,
+        allowance: Optional[Allowance] = None,
     ) -> Permit:
         """Waits for this caller's turn at `host`: after the previous request by `interval`
         seconds, after any cooldown the host asked for, and (with `max_concurrent`) when fewer
@@ -324,10 +392,20 @@ class HostThrottle:
         A cooldown longer than `MAX_COOLDOWN_WAIT` is not waited out, and neither is a turn
         further away than `max_wait` seconds (a call's deadline): `RateLimited` says how long
         the host needs, so that the caller can try again then. A wait over `NOTICE_AFTER`
-        seconds raises a `ThrottleWarning` once."""
-        turn = self._turn(host, interval, max_wait)
+        seconds raises a `ThrottleWarning` once.
+
+        With an `allowance` the request is counted in the day or month it falls in; once the
+        count has reached the limit `QuotaExhausted` says when it comes back, and nothing is
+        sent. One notice says so when 80% of it is used (Issue #829)."""
+        now = self._wall()
+        quota = None if allowance is None else (allowance.window_id(now), allowance.limit)
+        turn = self._turn(host, interval, max_wait, quota)
+        if turn.spent and allowance is not None:
+            raise self._spent(host, allowance, turn, now)
         if turn.refused:
             raise self._refusal(host, turn, max_wait)
+        if allowance is not None:
+            self._announce_usage(host, allowance, turn.used, now)
         self._pause(host, turn)
         token = None
         waited = max(turn.delay, 0.0)
@@ -347,18 +425,58 @@ class HostThrottle:
         """Seconds `host` still asks to be left alone (0 when it does not)."""
         return self._records().transact(host, _cooldown_left)
 
-    def _turn(self, host: str, interval: float, max_wait: Optional[float]) -> Turn:
+    def _turn(
+        self, host: str, interval: float, max_wait: Optional[float], quota: Optional[Quota] = None
+    ) -> Turn:
         backend = self._backend
         if hasattr(backend, "transact"):
             return cast(StateBackend, backend).transact(
-                host, _reserve(interval, max_wait, MAX_COOLDOWN_WAIT)
+                host, _reserve(interval, max_wait, MAX_COOLDOWN_WAIT, quota)
             )
-        # A backend that only reserves: its slots, and the cooldown this process knows about.
+        # A backend that only reserves: its slots, and what this process knows about the rest.
+        if quota is not None and _used_now(self._local, host, quota[0]) >= quota[1]:
+            return Turn(0.0, False, 0.0, True, quota[1], True)
         left = self._local.transact(host, _cooldown_left)
         if left > MAX_COOLDOWN_WAIT:
             return Turn(left, True, left, True)
         slot = backend.reserve(host, interval) if interval > 0 else 0.0
-        return Turn(max(slot, left), left > slot, left, False)
+        used = 0
+        if quota is not None:
+            used = self._local.transact(host, _count(quota[0]))
+        return Turn(max(slot, left), left > slot, left, False, used)
+
+    def _spent(self, host: str, allowance: Allowance, turn: Turn, now: datetime) -> QuotaExhausted:
+        resets_at = allowance.resets_at(now)
+        return QuotaExhausted(
+            f"{host} allows {allowance.describe()} and this machine has counted {turn.used:,}; "
+            f"nothing more is sent until it comes back at {resets_at:%Y-%m-%d %H:%M} UTC.",
+            resets_at=resets_at,
+            retry_after=(resets_at - now).total_seconds(),
+        )
+
+    def _announce_usage(self, host: str, allowance: Allowance, used: int, now: datetime) -> None:
+        window = allowance.window_id(now)
+        if used < allowance.limit * ALLOWANCE_NOTICE or self._usage_announced.get(host) == window:
+            return
+        self._usage_announced[host] = window
+        self._say(
+            f"{used:,} of the {allowance.limit:,} requests a {allowance.window} that {host} "
+            f"allows have been used ({used * 100 // allowance.limit}%); the count starts again "
+            f"at {allowance.resets_at(now):%Y-%m-%d %H:%M} UTC."
+        )
+
+    def exhaust(self, host: str, allowance: Allowance) -> None:
+        """Counts `allowance` as used up for the rest of its window: the provider said so (an
+        HTTP 429 that means a spent allowance), whatever this machine had counted."""
+        window = allowance.window_id(self._wall())
+        self._records().transact(host, lambda state, now: _book(state, window, allowance.limit))
+
+    def usage(self, host: str, allowance: Allowance) -> Usage:
+        """What this machine has counted against `allowance` in the current window."""
+        now = self._wall()
+        window = allowance.window_id(now)
+        used = self._records().transact(host, lambda state, _: used_in_window(state, window))
+        return Usage(used, allowance.limit, allowance.resets_at(now))
 
     def _refusal(self, host: str, turn: Turn, max_wait: Optional[float]) -> RateLimited:
         if turn.cooldown_left > MAX_COOLDOWN_WAIT:
@@ -385,15 +503,17 @@ class HostThrottle:
             return
         self._announced[host] = now + turn.delay
         why = "it asked to be left alone" if turn.cooling else "its request limit is being kept"
-        message = (
+        self._say(
             f"Waiting {turn.delay:.0f} s before the next request to {host}: {why}. "
             "Other requests to it wait too."
         )
+
+    def _say(self, message: str) -> None:
         sink = default_notify()
         if sink is not None:  # the command line: one plain line on stderr
             sink(message)
         else:  # a library: a warning, which the application may turn into an exception
-            warnings.warn(ThrottleWarning(message), stacklevel=4)
+            warnings.warn(ThrottleWarning(message), stacklevel=5)
 
     def _lease(self, host: str, limit: int, ttl: float, max_wait: Optional[float]) -> str:
         token = uuid.uuid4().hex
@@ -419,6 +539,7 @@ class HostThrottle:
             if reset is not None:
                 reset()
         self._announced.clear()
+        self._usage_announced.clear()
 
 
 def host_of(url: str) -> str:
