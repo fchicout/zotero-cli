@@ -11,6 +11,9 @@ from unittest.mock import MagicMock
 # sandboxed shells. Set before any app module (which may construct a module-level
 # `Console()`) is imported.
 os.environ["TERM"] = "dumb"
+# The request throttle is shared between processes by default (Issue #828); a test run must not
+# write that state, nor wait on what another run left there.
+os.environ.setdefault("ZOTERO_CLI_SHARED_THROTTLE", "0")
 os.environ["NO_COLOR"] = "1"
 
 # Global fallback mocks for optional dependencies on CI environments to prevent ModuleNotFoundError

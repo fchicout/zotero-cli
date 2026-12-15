@@ -105,8 +105,11 @@ def test_the_host_is_the_netloc_in_lower_case() -> None:
 # --- a shared backend (Issue #756) ---
 
 
-def test_the_default_backend_is_per_process_and_the_docs_say_so() -> None:
-    assert "process-wide, not machine-wide" in (host_throttle_module().__doc__ or "")
+def test_the_docs_say_it_is_shared_by_default_and_how_to_turn_that_off() -> None:
+    doc = host_throttle_module().__doc__ or ""
+
+    assert "Shared by default" in doc
+    assert "ZOTERO_CLI_SHARED_THROTTLE=0" in doc
 
 
 def host_throttle_module():
@@ -264,7 +267,9 @@ def test_two_processes_do_not_share_a_slot(tmp_path) -> None:
 # choosing it
 
 
-def test_the_environment_chooses_the_file_backend(tmp_path, monkeypatch) -> None:
+def test_the_file_backend_is_the_default_and_the_environment_can_turn_it_off(
+    tmp_path, monkeypatch
+) -> None:
     from zotero_cli.core.utils.host_throttle import (
         SHARED_THROTTLE_ENV,
         FileBackend,
@@ -272,12 +277,13 @@ def test_the_environment_chooses_the_file_backend(tmp_path, monkeypatch) -> None
     )
 
     monkeypatch.delenv(SHARED_THROTTLE_ENV, raising=False)
-    assert shared_backend_from_environment(tmp_path / "t") is None
+    assert isinstance(shared_backend_from_environment(tmp_path / "t"), FileBackend)
 
     monkeypatch.setenv(SHARED_THROTTLE_ENV, "1")
     assert isinstance(shared_backend_from_environment(tmp_path / "t"), FileBackend)
-    monkeypatch.setenv(SHARED_THROTTLE_ENV, "no")
-    assert shared_backend_from_environment(tmp_path / "t") is None
+    for off in ("0", "false", "no", "off"):
+        monkeypatch.setenv(SHARED_THROTTLE_ENV, off)
+        assert shared_backend_from_environment(tmp_path / "t") is None
 
 
 def test_an_unusable_directory_keeps_the_default_and_says_so(tmp_path, monkeypatch, caplog) -> None:
@@ -292,3 +298,23 @@ def test_an_unusable_directory_keeps_the_default_and_says_so(tmp_path, monkeypat
 
     assert shared_backend_from_environment(blocker / "throttle") is None
     assert "pacing stays per process" in caplog.text
+
+
+def test_an_unusable_directory_is_quiet_unless_sharing_was_asked_for(
+    tmp_path, monkeypatch, caplog
+) -> None:
+    import logging
+
+    from zotero_cli.core.utils.host_throttle import (
+        SHARED_THROTTLE_ENV,
+        shared_backend_from_environment,
+    )
+
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    monkeypatch.delenv(SHARED_THROTTLE_ENV, raising=False)
+
+    with caplog.at_level(logging.WARNING):
+        assert shared_backend_from_environment(blocker / "throttle") is None
+
+    assert "pacing stays per process" not in caplog.text

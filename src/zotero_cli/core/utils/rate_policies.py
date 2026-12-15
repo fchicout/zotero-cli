@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 
 DEFAULT_INTERVAL = 0.34
 DEFAULT_TIMEOUT = 10.0
+# Seconds every caller leaves a host alone after it refused a request and gave no Retry-After.
+DEFAULT_COOLDOWN = 30.0
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,10 @@ class RatePolicy:
     quota: str = ""
     # Seconds a request may take to connect and to be answered.
     timeout: float = DEFAULT_TIMEOUT
+    # How many requests to the host may be in flight at once (None: no limit is published).
+    max_concurrent: Optional[int] = None
+    # How long the host is left alone after a refusal that gave no Retry-After (Issue #828).
+    cooldown: float = DEFAULT_COOLDOWN
     # Where the numbers come from: the provider's page, or why the project default is used.
     source: str = ""
 
@@ -40,7 +46,10 @@ _POLICIES = [
     RatePolicy(
         "export.arxiv.org",
         interval=3.0,
-        source="https://info.arxiv.org/help/api/tou.html (one request every 3 seconds)",
+        max_concurrent=1,
+        cooldown=300.0,
+        source="https://info.arxiv.org/help/api/tou.html (one request every 3 seconds, one "
+        "connection at a time; after a 429 the block often lasts much longer than a minute)",
     ),
     RatePolicy(
         "api.semanticscholar.org",
@@ -120,13 +129,15 @@ def policy_for(url_or_host: str) -> RatePolicy:
 def render_markdown() -> str:
     """The table for docs/DATA_SOURCES.md."""
     lines = [
-        "| Host | Seconds between requests | With an API key | Allowance | Timeout (s) | Source |",
-        "| :--- | ---: | ---: | :--- | ---: | :--- |",
+        "| Host | Seconds between requests | With an API key | Allowance | Timeout (s) "
+        "| In flight | Cool-down (s) | Source |",
+        "| :--- | ---: | ---: | :--- | ---: | ---: | ---: | :--- |",
     ]
     for policy in sorted(POLICIES.values(), key=lambda p: p.host):
         with_key = "" if policy.interval_with_key is None else f"{policy.interval_with_key:g}"
+        parallel = "" if policy.max_concurrent is None else str(policy.max_concurrent)
         lines.append(
             f"| `{policy.host}` | {policy.interval:g} | {with_key} | {policy.quota} "
-            f"| {policy.timeout:g} | {policy.source} |"
+            f"| {policy.timeout:g} | {parallel} | {policy.cooldown:g} | {policy.source} |"
         )
     return "\n".join(lines)

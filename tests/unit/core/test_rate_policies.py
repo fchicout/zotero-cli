@@ -88,7 +88,7 @@ def test_the_clients_timeout_comes_from_the_table(monkeypatch):
         return Answer()
 
     monkeypatch.setattr(client.session, "get", fake_get)
-    monkeypatch.setattr(client, "_apply_rate_limit", lambda: None)
+    monkeypatch.setattr(client, "_apply_rate_limit", lambda **_: None)
 
     client._get("x")
 
