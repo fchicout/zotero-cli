@@ -47,6 +47,7 @@ from typing import (
     Callable,
     Dict,
     Iterator,
+    List,
     Optional,
     Protocol,
     TextIO,
@@ -247,6 +248,15 @@ class MemoryBackend:
     def reserve(self, host: str, interval: float) -> float:
         return self.transact(host, _reserve(interval, None, float("inf"))).delay
 
+    def read(self, host: str, view: Callable[[State, float], T]) -> T:
+        """What `view` makes of a host's record, without creating one."""
+        with self._lock:
+            return view(dict(self._states.get(host, {})), self._clock())
+
+    def hosts(self) -> List[str]:
+        with self._lock:
+            return sorted(self._states)
+
     def reset(self) -> None:
         with self._lock:
             self._states.clear()
@@ -264,8 +274,7 @@ class FileBackend:
         self._thread_lock = threading.Lock()  # a file lock does not exclude threads of a process
 
     def transact(self, host: str, change: Callable[[State, float], T]) -> T:
-        safe = "".join(c if c.isalnum() or c in ".-" else "_" for c in host)
-        path = self._directory / f"{safe}.slot"
+        path = self._path(host)
         with self._thread_lock, _locked(path) as handle:
             handle.seek(0)
             state = _read_state(handle.read())
@@ -278,6 +287,25 @@ class FileBackend:
 
     def reserve(self, host: str, interval: float) -> float:
         return self.transact(host, _reserve(interval, None, float("inf"))).delay
+
+    def _path(self, host: str) -> Path:
+        safe = "".join(c if c.isalnum() or c in ".-" else "_" for c in host)
+        return self._directory / f"{safe}.slot"
+
+    def read(self, host: str, view: Callable[[State, float], T]) -> T:
+        """What `view` makes of a host's record. Nothing is written, and no file is made for a
+        host that has none."""
+        try:
+            text = self._path(host).read_text()
+        except OSError:
+            text = ""
+        return view(_read_state(text), self._clock())
+
+    def hosts(self) -> List[str]:
+        try:
+            return sorted(p.stem for p in self._directory.glob("*.slot"))
+        except OSError:
+            return []
 
 
 def _read_state(text: str) -> State:
@@ -420,6 +448,19 @@ class HostThrottle:
         every caller sharing the backend waits it out, or is refused if it is too long."""
         if seconds > 0:
             self._records().transact(host, _cool(seconds))
+
+    def read(self, host: str, view: Callable[[State, float], T]) -> T:
+        """What `view` makes of `host`'s record, without changing it (and, with the shared
+        backend, without creating a file for a host nobody has asked)."""
+        backend = self._backend
+        if hasattr(backend, "read"):
+            return cast(T, cast(Any, backend).read(host, view))
+        return self._records().transact(host, view)
+
+    def hosts(self) -> List[str]:
+        """The hosts the backend holds a record for (none, for a backend that cannot say)."""
+        backend = self._backend
+        return list(cast(Any, backend).hosts()) if hasattr(backend, "hosts") else []
 
     def cooldown_left(self, host: str) -> float:
         """Seconds `host` still asks to be left alone (0 when it does not)."""

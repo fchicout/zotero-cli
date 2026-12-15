@@ -84,6 +84,38 @@ Notes
     )
 
 
+def _add_throttle_verb(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    throttle_p = sub.add_parser(
+        "throttle",
+        help="Show where each source stands with the request throttle",
+        description="Shows, for each source zotero-cli asks, whether it asked to be left alone "
+        "(and for how long), how many requests are in flight, and how much of a counted day or "
+        "month allowance is used. The state is shared by every zotero-cli process of this user "
+        "on this machine; nothing is changed or sent.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples
+--------
+$ zotero-cli system throttle
+$ zotero-cli system throttle --all
+$ zotero-cli system throttle --format ndjson
+
+Notes
+-----
+• By default only the sources where something is going on are listed; --all lists every one.
+• Sharing is on unless ZOTERO_CLI_SHARED_THROTTLE=0, which keeps the state per process (and so
+  empty here).
+• The allowance count is this machine's own view of its requests.
+""",
+    )
+    throttle_p.add_argument(
+        "--all",
+        action="store_true",
+        help="List every source, not only those with something going on",
+    )
+    add_format_flag(throttle_p, choices=LIST_FORMATS, help=LIST_FORMAT_HELP)
+
+
 def _add_groups_verb(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
 
     # Groups
@@ -396,6 +428,7 @@ class SystemCommand(BaseCommand):
         sub = parser.add_subparsers(dest="verb", required=True)
         _add_info_verb(sub)
         _add_groups_verb(sub)
+        _add_throttle_verb(sub)
         _add_check_verb(sub)
         _add_selftest_verb(sub)
         _add_sandbox_verb(sub)
@@ -411,6 +444,8 @@ class SystemCommand(BaseCommand):
             InfoCommand().execute(args)
         elif args.verb == "groups":
             self._handle_groups(args)
+        elif args.verb == "throttle":
+            self._handle_throttle(args)
         elif args.verb == "check":
             self._handle_check(args)
         elif args.verb == "selftest":
@@ -550,6 +585,49 @@ class SystemCommand(BaseCommand):
             name = g.get("data", {}).get("name", "N/A")
             url = f"https://www.zotero.org/groups/{gid}"
             table.add_row(gid, safe_markup(name), url)
+        console.print(table)
+
+    def _handle_throttle(self, args: argparse.Namespace) -> None:
+        from zotero_cli.cli.presenters import records
+        from zotero_cli.core.utils.throttle_status import FLAT_COLUMNS, flatten, throttle_status
+
+        rows = [flatten(row) for row in throttle_status(only_active=not args.all)]
+        fmt = getattr(args, "format", "table")
+        if fmt != "table":
+            records.render_data(
+                rows,
+                [records.Column(name, name) for name in FLAT_COLUMNS],
+                fmt,
+            )
+            return
+        if not rows:
+            print(
+                "Nothing is being held back: no source is cooling down or has requests in flight."
+            )
+            return
+        table = Table(title="Request throttle")
+        table.add_column("Host", style="cyan", no_wrap=True)
+        table.add_column("Every (s)", justify="right")
+        table.add_column("Cooling down (s)", justify="right")
+        table.add_column("In flight", justify="right")
+        table.add_column("Allowance used", no_wrap=True)
+        table.add_column("Resets at (UTC)", style="dim")
+        for row in rows:
+            used = (
+                f"{row['allowance_used']:,} / {row['allowance_limit']:,} a {row['allowance_window']}"
+                if row["allowance_limit"]
+                else "-"
+            )
+            limit = f" of {row['max_in_flight']}" if row["max_in_flight"] else ""
+            flight = safe_markup(f"{row['in_flight']}{limit}")
+            table.add_row(
+                safe_markup(row["host"]),
+                f"{row['seconds_between_requests']:g}",
+                f"{row['cooling_down_for']:g}" if row["cooling_down_for"] else "-",
+                flight,
+                used,
+                str(row["allowance_resets_at"])[:16].replace("T", " ") or "-",
+            )
         console.print(table)
 
     def _handle_check(self, args: argparse.Namespace) -> None:

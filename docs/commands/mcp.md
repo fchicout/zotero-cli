@@ -65,6 +65,7 @@ zotero-cli mcp serve --allow-write  # also offer the tools that change the libra
 | `find_duplicates` | Groups of items that look like the same work, how they matched (doi, isbn, arxiv, title, fuzzy) and where each copy is (as `report duplicates`). |
 | `audit_collection` | What a collection's items lack: identifier, title, abstract, PDF (as `report audit`). |
 | `get_environment_info` | The version, and the library requests go to (as `system info`). It never reports the API key or file paths. |
+| `throttle_status` | Where each source stands with the request throttle (as `system throttle`): cool-down, requests in flight, counted allowance. Only the sources where something is going on, unless `only_active` is false. It needs no library. |
 | `list_groups` | The Zotero groups of the account, with its role in each (as `system groups`). |
 | `list_jobs` | The background jobs and their last error (as `system jobs list`). |
 
