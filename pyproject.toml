@@ -134,8 +134,9 @@ disallow_untyped_defs = true
 testpaths = ["tests/unit", "tests/docs"]
 filterwarnings = [
     "ignore::FutureWarning",
-    # A test that waits out a cooldown says so; the ones that check it use pytest.warns.
-    "ignore::zotero_cli.core.utils.host_throttle.ThrottleWarning",
+    # A test that waits out a cooldown says so; the ones that check it use pytest.warns. Matched by
+    # message, not by class: naming the class would import the module before coverage starts.
+    "ignore:Waiting .* before the next request to:UserWarning",
 ]
 markers = [
     "unit: fast isolated logic tests",
