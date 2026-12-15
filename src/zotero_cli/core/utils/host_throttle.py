@@ -21,6 +21,10 @@ a `ThrottleWarning` for a program that uses the library. An application that wou
 promotes the warning with `warnings.simplefilter("error", ThrottleWarning)`, or passes
 `max_wait` (a call's deadline does the same).
 
+**Where it is kept.** A file per host by default; with `ZOTERO_CLI_THROTTLE_BACKEND=sqlite` one
+SQLite database (`sqlite_throttle.SqliteBackend`, one transaction per update, nothing lost if a
+process dies in the middle; it takes in the files an earlier run left).
+
 **Shared by default.** The record lives in one file per host under the per-user state directory
 (`FileBackend`, atomic across the processes of this user on this machine), unless
 `ZOTERO_CLI_SHARED_THROTTLE=0`. Where that cannot be used the pacing stays per process. Two
@@ -33,6 +37,7 @@ working, with the cooldown and the leases then kept per process."""
 import json
 import logging
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -51,8 +56,6 @@ from typing import (
     Optional,
     Protocol,
     TextIO,
-    Tuple,
-    TypeVar,
     cast,
 )
 from urllib.parse import urlparse
@@ -60,6 +63,19 @@ from urllib.parse import urlparse
 from zotero_cli.core.exceptions import QuotaExhausted, RateLimited
 from zotero_cli.core.utils.notify import default_notify
 from zotero_cli.core.utils.rate_policies import Allowance
+from zotero_cli.core.utils.throttle_state import (  # noqa: F401  (re-exported)
+    COOLDOWN_KEY,
+    LEASES_KEY,
+    USAGE_KEY,
+    Quota,
+    State,
+    T,
+    Turn,
+    _book,
+    _read_state,
+    _reserve,
+    used_in_window,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,15 +96,6 @@ MAX_COOLDOWN = 24 * 3600.0
 LEASE_POLL = 0.2
 # The share of an allowance after which its use is announced once (Issue #829).
 ALLOWANCE_NOTICE = 0.8
-
-# What a backend keeps for one host: a plain dict that any store can write as JSON.
-State = Dict[str, Any]
-
-# Where a host's record keeps its cool-down time and its places in flight.
-COOLDOWN_KEY = "cooldown"
-LEASES_KEY = "leases"
-USAGE_KEY = "usage"  # the requests counted against an allowance, and in which window
-T = TypeVar("T")
 
 
 class ThrottleWarning(UserWarning):
@@ -117,18 +124,6 @@ class StateBackend(ThrottleBackend, Protocol):
 
 
 @dataclass(frozen=True)
-class Turn:
-    """What reserving a place in a host's queue came to."""
-
-    delay: float  # seconds until the slot starts
-    cooling: bool  # the host asked to be left alone, and that decided the delay
-    cooldown_left: float  # seconds the cooldown still has to run (0 when none)
-    refused: bool  # the slot was not reserved: it would be further away than may be waited
-    used: int = 0  # requests counted in the allowance window, this one included
-    spent: bool = False  # refused because the allowance of the window is used up (Issue #829)
-
-
-@dataclass(frozen=True)
 class Usage:
     """How much of a host's allowance this window has used."""
 
@@ -138,49 +133,6 @@ class Usage:
 
 
 # --- what is done to a host's record (pure: no clock, no storage) ---------------------------------
-
-
-# The window the allowance is counted in, and its limit: ("2026-12", 3000).
-Quota = Tuple[str, int]
-
-
-def used_in_window(state: State, window: str) -> int:
-    usage = state.get(USAGE_KEY) or {}
-    return int(usage.get("count", 0)) if usage.get("window") == window else 0
-
-
-def _book(state: State, window: str, count: int) -> None:
-    state[USAGE_KEY] = {"window": window, "count": count}
-
-
-def _reserve(
-    interval: float,
-    max_wait: Optional[float],
-    max_cooldown_wait: float,
-    quota: Optional[Quota] = None,
-) -> Callable[[State, float], Turn]:
-    def change(state: State, now: float) -> Turn:
-        used = 0
-        if quota is not None:
-            used = used_in_window(state, quota[0])
-            if used >= quota[1]:
-                return Turn(0.0, False, 0.0, True, used, True)
-        cooling_until = float(state.get(COOLDOWN_KEY, 0.0))
-        free = float(state.get("next", now))
-        slot = max(now, free, cooling_until)
-        left = max(cooling_until - now, 0.0)
-        cooling = cooling_until > max(now, free)
-        too_long = left > max_cooldown_wait or (max_wait is not None and slot - now > max_wait)
-        if too_long:
-            return Turn(slot - now, cooling, left, True, used)
-        if interval > 0:
-            state["next"] = slot + interval
-        if quota is not None:
-            used += 1
-            _book(state, quota[0], used)
-        return Turn(slot - now, cooling, left, False, used)
-
-    return change
 
 
 def _cool(seconds: float) -> Callable[[State, float], float]:
@@ -306,20 +258,6 @@ class FileBackend:
             return sorted(p.stem for p in self._directory.glob("*.slot"))
         except OSError:
             return []
-
-
-def _read_state(text: str) -> State:
-    """A host's record from its file; an empty or damaged file is no earlier record."""
-    text = text.strip()
-    try:
-        loaded = json.loads(text)
-    except ValueError:
-        return {}
-    if isinstance(loaded, dict):
-        return loaded
-    if isinstance(loaded, (int, float)) and not isinstance(loaded, bool):
-        return {"next": float(loaded)}  # the slot alone, as an earlier version wrote it
-    return {}
 
 
 @contextmanager
@@ -589,14 +527,18 @@ def host_of(url: str) -> str:
 
 _OFF = ("0", "false", "no", "off")
 _ON = ("1", "true", "yes", "on")
+BACKEND_ENV = "ZOTERO_CLI_THROTTLE_BACKEND"
+SQLITE_PATH_ENV = "ZOTERO_CLI_THROTTLE_DB"
 
 
 def shared_backend_from_environment(
     directory: Optional[Path] = None,
 ) -> Optional[ThrottleBackend]:
-    """A `FileBackend` under the per-user state directory, unless `ZOTERO_CLI_SHARED_THROTTLE` is
-    0/false/no/off; None then (pacing stays per process). A directory that cannot be used keeps
-    the per-process default, and says so only when the variable asked for sharing."""
+    """The shared state under the per-user state directory: a `FileBackend`, or with
+    `ZOTERO_CLI_THROTTLE_BACKEND=sqlite` a `SqliteBackend` (database path: `ZOTERO_CLI_THROTTLE_DB`,
+    by default `throttle.sqlite` next to the files). None when `ZOTERO_CLI_SHARED_THROTTLE` is
+    0/false/no/off (pacing stays per process). What cannot be used falls back, sqlite to files to
+    per process, and says so only when the environment asked for what failed."""
     setting = os.environ.get(SHARED_THROTTLE_ENV, "").strip().lower()
     if setting in _OFF:
         return None
@@ -606,15 +548,19 @@ def shared_backend_from_environment(
 
             directory = default_storage_dir().expanduser() / "throttle"
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        return FileBackend(directory)
     except OSError as error:
         log = logger.warning if setting in _ON else logger.debug
-        log(
-            "%s cannot be used (%s); pacing stays per process.",
-            directory,
-            error,
-        )
+        log("The throttle directory cannot be used (%s); pacing stays per process.", error)
         return None
+    if os.environ.get(BACKEND_ENV, "").strip().lower() == "sqlite":
+        try:
+            from zotero_cli.core.utils.sqlite_throttle import SqliteBackend
+
+            path = os.environ.get(SQLITE_PATH_ENV) or str(directory / "throttle.sqlite")
+            return SqliteBackend(Path(path).expanduser(), import_from=directory)
+        except (OSError, sqlite3.Error) as error:
+            logger.warning("The SQLite throttle state cannot be used (%s); using files.", error)
+    return FileBackend(directory)
 
 
 HOST_THROTTLE = HostThrottle(backend=shared_backend_from_environment())
