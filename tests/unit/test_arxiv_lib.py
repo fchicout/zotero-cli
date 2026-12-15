@@ -313,8 +313,9 @@ def test_a_429_from_arxiv_leaves_it_alone_for_every_caller(MockClient):
 
     MockClient.return_value._parse_feed.side_effect = _http_error(429)
 
+    gateway = ArxivLibGateway()
     with pytest.raises(Unavailable):
-        ArxivLibGateway().count("agile")
+        gateway.count("agile")
 
     assert (
         HOST_THROTTLE.cooldown_left("export.arxiv.org")
@@ -328,8 +329,9 @@ def test_arxiv_is_asked_one_request_at_a_time_and_the_place_is_given_back(MockCl
 
     MockClient.return_value._parse_feed.side_effect = _http_error(500)
 
+    gateway = ArxivLibGateway()
     with pytest.raises(Unavailable):
-        ArxivLibGateway().count("agile")
+        gateway.count("agile")
 
     # nobody holds arXiv's one place any more
     held = HOST_THROTTLE._records().transact("export.arxiv.org", lambda s, now: s.get("leases"))

@@ -130,9 +130,12 @@ def test_a_long_wait_is_announced_once_with_the_host_and_the_reason() -> None:
 
     with pytest.warns(ThrottleWarning, match="export.arxiv.org.*left alone") as caught:
         throttle.wait(HOST, 1.0)
-        throttle.wait(HOST, 1.0)  # a second request in the same wait says nothing more
-
     assert len(caught) == 1
+
+    with warnings.catch_warnings(record=True) as again:
+        warnings.simplefilter("always")
+        throttle.wait(HOST, 1.0)  # a second request in the same wait says nothing more
+    assert not again
 
 
 def test_a_short_wait_is_not_announced() -> None:
