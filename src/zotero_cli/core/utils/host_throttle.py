@@ -67,6 +67,10 @@ LEASE_POLL = 0.2
 
 # What a backend keeps for one host: a plain dict that any store can write as JSON.
 State = Dict[str, Any]
+
+# Where a host's record keeps its cool-down time and its places in flight.
+COOLDOWN_KEY = "cooldown"
+LEASES_KEY = "leases"
 T = TypeVar("T")
 
 
@@ -112,7 +116,7 @@ def _reserve(
     interval: float, max_wait: Optional[float], max_cooldown_wait: float
 ) -> Callable[[State, float], Turn]:
     def change(state: State, now: float) -> Turn:
-        cooling_until = float(state.get("cooldown", 0.0))
+        cooling_until = float(state.get(COOLDOWN_KEY, 0.0))
         free = float(state.get("next", now))
         slot = max(now, free, cooling_until)
         left = max(cooling_until - now, 0.0)
@@ -129,33 +133,33 @@ def _reserve(
 
 def _cool(seconds: float) -> Callable[[State, float], float]:
     def change(state: State, now: float) -> float:
-        until = max(float(state.get("cooldown", 0.0)), now + min(max(seconds, 0.0), MAX_COOLDOWN))
-        state["cooldown"] = until
+        until = max(float(state.get(COOLDOWN_KEY, 0.0)), now + min(max(seconds, 0.0), MAX_COOLDOWN))
+        state[COOLDOWN_KEY] = until
         return until - now
 
     return change
 
 
 def _cooldown_left(state: State, now: float) -> float:
-    return max(float(state.get("cooldown", 0.0)) - now, 0.0)
+    return max(float(state.get(COOLDOWN_KEY, 0.0)) - now, 0.0)
 
 
 def _take_lease(token: str, limit: int, ttl: float) -> Callable[[State, float], bool]:
     def change(state: State, now: float) -> bool:
-        leases = {t: until for t, until in dict(state.get("leases") or {}).items() if until > now}
+        leases = {t: until for t, until in dict(state.get(LEASES_KEY) or {}).items() if until > now}
         taken = len(leases) < limit
         if taken:
             leases[token] = now + ttl
-        state["leases"] = leases
+        state[LEASES_KEY] = leases
         return taken
 
     return change
 
 
 def _drop_lease(token: str) -> Callable[[State, float], None]:
-    def change(state: State, now: float) -> None:
-        state["leases"] = {
-            t: until for t, until in dict(state.get("leases") or {}).items() if t != token
+    def change(state: State, _now: float) -> None:
+        state[LEASES_KEY] = {
+            t: until for t, until in dict(state.get(LEASES_KEY) or {}).items() if t != token
         }
 
     return change
