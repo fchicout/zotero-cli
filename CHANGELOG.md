@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.5.2] - 2026-12-16
+
+A release that gathers everything since 4.5.0 (its milestone, v4.5.2, carries it all, and tags and versions stay aligned from here on). Searches can be limited to a publication window and to languages in every provider (`QuerySpec.year_from`, `year_to`, `languages`). The request throttle is now a shared governor: a refusal met by one caller is known to the others, arXiv gets one request at a time, a day or month allowance (CORE, Unpaywall) is counted and stops a run before it is spent, `zotero-cli system throttle` and the `throttle_status` MCP tool show where each source stands, and the shared state can be kept in a SQLite database. Sharing is on by default (`ZOTERO_CLI_SHARED_THROTTLE=0` keeps it per process). Development now follows gitflow: work branches from `develop`, `main` holds released code only.
+
 ### 🐛 Fixed
 - **zbMATH applies the year window and the language limit (#804):** `build_query` ANDs `py:2020-2024` (`py:2020-` or `py:-2024` for an open end) and `la:English`, several languages as `(la:English | la:German)`, to the question. zbMATH names languages in English, so `en` becomes `English`. Live, `agile` in the title or abstract: 396 documents, 62 in 2020-2024, 60 of those in English.
 - **BDTD, OASIS.BR and La Referencia apply the year window and the language limit (#807):** VuFind takes both as request parameters, so `build_query` carries them with the question (`attach_limits`) and the client sends `filter[]=publishDate:[2020 TO 2024]` (`*` for an open end) and `filter[]=language:por`. Languages are written as three-letter MARC codes (`pt` becomes `por`); several languages are one OR group (`~language:por`, `~language:eng`), because plain repeated filters are ANDed. Live, `agile` anywhere: BDTD 4,580 records, 1,597 in 2020-2024, 84 of those in English; OASIS.BR 16,681, 6,480, 755; La Referencia 11,659, 5,006, 895.
