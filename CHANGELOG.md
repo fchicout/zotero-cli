@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.5.3] - 2026-12-16
+
+A small release. A question to the search sources can now be an AND of OR-groups, the usual shape of a literature-review query (`QuerySpec(groups=...)`). Releases publish PEP 740 provenance attestations to PyPI, and the release process is harder to misuse: the PyPI upload waits for the maintainer's approval, and `release/*` branches, version tags and `main` are protected.
+
 ### ✨ Added
 - **Release hardening: the PyPI upload waits for an approval, `release/*` branches are protected (#824, #825):** the `pypi` environment has a required reviewer, so a release run stops at `publish-pypi` until the maintainer approves it; a ruleset restricts creating, updating and deleting `release/**` branches (admin bypass only); the `verify-tag` comment now says it guards against mistakes, not attackers. CONTRIBUTING explains the approval step and who can move branches and tags.
 - **A question can be an AND of OR-groups (#823):** `QuerySpec(groups=(("security alert", "anomaly report"), ("alert triage",)))` asks for works that match one term of every group, the usual shape of a literature-review query, so a caller can count how many works satisfy two blocks together and what each added block removes. Every provider with a boolean language keeps the grouping (parentheses or the source's own symbols), with the field limit inside each term and the year and language limits on the whole expression; Semantic Scholar, which has no OR, raises `Unsupported` for more than one term and never sends a looser question. `terms` with `match` is unchanged (`QuerySpec.clauses` shows both as groups). Library only, like `QuerySpec` itself.
