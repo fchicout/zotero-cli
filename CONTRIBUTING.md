@@ -86,6 +86,10 @@ zotero-cli follows [Semantic Versioning](https://semver.org/); [docs/COMPATIBILI
 
 Maintainers cut a release with a version-bump pull request (`pyproject.toml`, `src/zotero_cli/__init__.py`, `uv.lock`'s own version line, and `CHANGELOG.md`), then a pull request from `develop` to `main` (merged with a merge commit, not squashed, so `develop` stays an ancestor of `main`), then tag `vX.Y.Z` on `main` (a patch release of an older line is tagged on its `release/X.Y.x` branch instead; the release workflow accepts a tag on either); the tag triggers the release workflow (binaries, GitHub release, PyPI as `zotero-command-line`).
 
+**The upload to PyPI waits for the maintainer's approval (Issue #824).** The `publish-pypi` job runs in the `pypi` environment, which has a required reviewer: after the build jobs pass, the run stops at `publish-pypi` ("Waiting for review") until the maintainer approves it on the run's page on GitHub. With one maintainer, "prevent self-review" cannot be on, so this guards against a stolen git credential (an SSH key, a token) that can push a tag, not against someone who controls the whole account. On PyPI, the trusted publisher for `zotero-command-line` must name the environment `pypi` too; otherwise a changed workflow could publish without going through the approval.
+
+**Who can create or move branches and tags (Issues #825, #826).** The ruleset `Release branches (release/**)` stops creating, updating, deleting or force-pushing a `release/*` branch, and the ruleset `Release tags (v*)` stops creating, moving or deleting a version tag; only the repository's admin role bypasses them, so a patch release from `release/X.Y.x` is made by the owner (a pull request into it, then the tag on it). The `verify-tag` job in the release workflow only refuses a tag that is on neither `main` nor a `release/*` branch: it is a guard against mistakes, since a tag-triggered run uses the workflow file of the tagged commit.
+
 ## License
 
 By contributing you agree that your contributions are licensed under the project's [MIT License](LICENSE).
