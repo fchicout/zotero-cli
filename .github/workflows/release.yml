@@ -609,6 +609,13 @@ jobs:
           name: python-dist
           path: dist
 
+      # PEP 740 attestations (Issue #827): `uv publish` uploads the
+      # `*.publish.attestation` files it finds beside the wheel and sdist but does
+      # not make them, so this step does. It signs with the job's OIDC token
+      # (`id-token: write` above), so PyPI can show which workflow built the files.
+      - name: Generate PEP 740 attestations
+        uses: astral-sh/attest-action@feb3cb0c981e24ce823147a4d0027be06c8276d5 # v0.0.8
+
       # --check-url skips files PyPI already has, so a rerun after a partial
       # upload finishes instead of failing on "file exists".
       - name: Publish to PyPI

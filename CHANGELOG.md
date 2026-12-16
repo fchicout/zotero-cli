@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+### ✨ Added
+- **Releases publish PEP 740 attestations to PyPI (#827):** the `publish-pypi` job runs `astral-sh/attest-action` (pinned to a commit) before `uv publish`, so the wheel and the sdist carry a signed record of the workflow that built them; PyPI shows it as "Provenance" and serves it from its integrity API. It starts with the next release. The README says how to check it, and what it does not prove.
+
 ## [4.5.2] - 2026-12-16
 
 A release that gathers everything since 4.5.0 (its milestone, v4.5.2, carries it all, and tags and versions stay aligned from here on). Searches can be limited to a publication window and to languages in every provider (`QuerySpec.year_from`, `year_to`, `languages`). The request throttle is now a shared governor: a refusal met by one caller is known to the others, arXiv gets one request at a time, a day or month allowance (CORE, Unpaywall) is counted and stops a run before it is spent, `zotero-cli system throttle` and the `throttle_status` MCP tool show where each source stands, and the shared state can be kept in a SQLite database. Sharing is on by default (`ZOTERO_CLI_SHARED_THROTTLE=0` keeps it per process). Development now follows gitflow: work branches from `develop`, `main` holds released code only.
