@@ -7,13 +7,19 @@ A `QuerySpec` says what is asked; each searchable provider's `build_query(spec)`
 own dialect, or raises `Unsupported` when the source cannot express it, so a caller can offer "all
 the open sources" without knowing a dialect, and learns where a source can only search everywhere.
 
+A question can be an AND of OR-groups, the usual shape of a literature-review query (Issue #823):
+`QuerySpec(groups=(("security alert", "anomaly report"), ("alert triage",)))` asks for works that
+match one of the first group's terms and one of the second's. One level is enough: a group is an OR
+of terms, and the groups are ANDed. `terms` with `match` keeps its meaning (`clauses` shows both as
+groups). A source that cannot express it raises `Unsupported` and never sends a looser question.
+
 A spec can also limit the publication years and the languages (Issue #799). Each provider maps them
 to its own form (`en` is `eng` at Europe PMC, `english[la]` at PubMed), says which it applied
 (`applied_limits`), and with `strict_limits` refuses a question it cannot limit as asked."""
 
 import re
 from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, Iterable, Optional, Tuple
+from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from zotero_cli.core.exceptions import UsageError
 
@@ -40,13 +46,31 @@ class Unsupported(UsageError):
 
 @dataclass(frozen=True)
 class QuerySpec:
-    terms: Tuple[str, ...]
+    terms: Tuple[str, ...] = ()
     match: str = MATCH_ANY
     fields: str = FIELDS_TITLE_ABSTRACT
     year_from: Optional[int] = None  # inclusive; either end may be left open
     year_to: Optional[int] = None
     languages: Tuple[str, ...] = ()  # ISO 639-1 codes, any of them; empty means no limit
     strict_limits: bool = False  # a limit the source cannot apply raises Unsupported
+    # An AND of OR-groups (Issue #823), instead of `terms`: each group is alternatives (OR), all
+    # the groups must be met (AND).
+    groups: Tuple[Tuple[str, ...], ...] = ()
+
+    @property
+    def clauses(self) -> Tuple[Tuple[str, ...], ...]:
+        """The question as groups: the terms of a group are alternatives, the groups all apply.
+        `terms` with match "any" is one group; with "all" it is one group for each term."""
+        if self.groups:
+            return self.groups
+        if self.match == MATCH_ALL:
+            return tuple((term,) for term in self.terms)
+        return (self.terms,)
+
+    @property
+    def term_count(self) -> int:
+        """How many terms the question has in all."""
+        return sum(len(group) for group in self.clauses)
 
     @property
     def requested_limits(self) -> FrozenSet[str]:
@@ -59,15 +83,20 @@ class QuerySpec:
         return frozenset(asked)
 
     def __post_init__(self) -> None:
-        terms = tuple(" ".join(term.split()) for term in self.terms)
-        if not terms or not all(terms):
+        if self.groups and (self.terms or self.match != MATCH_ANY):
+            raise UsageError(
+                "Give either terms (with match) or groups, not both: groups already say that "
+                "each group is alternatives and all the groups apply."
+            )
+        if isinstance(self.groups, str) or any(isinstance(g, str) for g in self.groups):
+            raise UsageError("groups is a list of groups, each a list of terms.")
+        groups = tuple(tuple(self._clean(term) for term in group) for group in self.groups)
+        if any(not group for group in groups):
+            raise UsageError("A group needs at least one term.")
+        terms = self._clean_terms(self.terms) if not groups else ()
+        if not groups and not terms:
             raise UsageError("A query needs at least one non-empty term.")
-        for term in terms:
-            if _FORBIDDEN.search(term):
-                raise UsageError(
-                    f"The term {term!r} has characters that are query syntax. Give plain words "
-                    "(several words in one term are searched as a phrase)."
-                )
+        object.__setattr__(self, "groups", groups)
         if self.match not in (MATCH_ANY, MATCH_ALL):
             raise UsageError(f"match must be '{MATCH_ANY}' or '{MATCH_ALL}', not {self.match!r}.")
         if self.fields not in (FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE):
@@ -77,6 +106,23 @@ class QuerySpec:
             )
         object.__setattr__(self, "terms", terms)
         self._validate_limits()
+
+    @staticmethod
+    def _clean(term: str) -> str:
+        """A term with its spaces tidied; plain words only."""
+        cleaned = " ".join(str(term).split())
+        if not cleaned:
+            raise UsageError("A query needs at least one non-empty term.")
+        if _FORBIDDEN.search(cleaned):
+            raise UsageError(
+                f"The term {cleaned!r} has characters that are query syntax. Give plain words "
+                "(several words in one term are searched as a phrase)."
+            )
+        return cleaned
+
+    @classmethod
+    def _clean_terms(cls, terms: Iterable[str]) -> Tuple[str, ...]:
+        return tuple(cls._clean(term) for term in terms)
 
     def _validate_limits(self) -> None:
         for name, year in (("year_from", self.year_from), ("year_to", self.year_to)):
@@ -122,18 +168,25 @@ def combine(
     all_operator: str = "AND",
     group: Optional[Callable[[str], str]] = None,
 ) -> str:
-    """Joins the expression of each term with the operator for `spec.match`. With several terms
-    each one that is itself an OR of fields is grouped (in parentheses by default) so that it keeps
-    its meaning."""
+    """Joins the expression of each term: the terms of a group with the OR operator, the groups with
+    the AND operator (`spec.clauses`; `terms` with match "all" is one group for each term). Whatever
+    is itself an OR or AND (a term that is an OR of fields, a group of several terms) is grouped, in
+    parentheses by default, when it is combined, so that it keeps its meaning (Issues #751, #823)."""
     wrap = group or (lambda expression: f"({expression})")
-    expressions = [term_expression(term) for term in spec.terms]
-    if len(expressions) == 1:
-        return expressions[0]
-    operator = any_operator if spec.match == MATCH_ANY else all_operator
-    return f" {operator} ".join(
-        wrap(expression) if _COMPOUND.search(expression) else expression
-        for expression in expressions
-    )
+
+    def joined(expressions: List[str], operator: str) -> str:
+        if len(expressions) == 1:
+            return expressions[0]
+        return f" {operator} ".join(
+            wrap(expression) if _COMPOUND.search(expression) else expression
+            for expression in expressions
+        )
+
+    blocks = [
+        joined([term_expression(term) for term in alternatives], any_operator)
+        for alternatives in spec.clauses
+    ]
+    return joined(blocks, all_operator)
 
 
 def with_limits(expression: str, clauses: Iterable[str], operator: str = "AND") -> str:
