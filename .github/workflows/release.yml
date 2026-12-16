@@ -39,6 +39,11 @@ jobs:
 
       # A patch release of an older line (4.1.1 while main is already 4.2) is tagged on a
       # `release/X.Y.x` branch cut from main's history, so those count as well.
+      # This guards against a mistake (tagging a feature branch), not against an attacker: a
+      # tag-triggered run uses the workflow file of the tagged commit, so whoever can write that
+      # commit can also edit this check. What stops a bad publish is outside the file: the
+      # `release/**` ruleset, the `v*` tag ruleset, and the required reviewer on the `pypi`
+      # environment (Issues #824, #825).
       - name: Check the tag points at a commit on main or a release branch
         if: github.event_name == 'push'
         run: |
