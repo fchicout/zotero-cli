@@ -5,6 +5,7 @@ import pytest
 
 from zotero_cli.core.exceptions import Unavailable
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.query_spec import QuerySpec, Unsupported
 from zotero_cli.infra.arxiv_lib import ArxivLibGateway
 
 
@@ -242,7 +243,7 @@ def test_search_page_is_one_request_with_the_total_and_the_papers(monkeypatch):
     from zotero_cli.infra import arxiv_lib
 
     fake = _FakeArxivClient()
-    monkeypatch.setattr(arxiv_lib, "_client", lambda: fake)
+    monkeypatch.setattr(arxiv_lib.arxiv, "Client", lambda **kwargs: fake)
     monkeypatch.setattr(_FakeFeed, "results", [_result("One"), _result("Three")])
 
     total, papers = ArxivLibGateway().search_page("agile", max_results=2)
@@ -256,9 +257,88 @@ def test_search_page_is_one_request_with_the_total_and_the_papers(monkeypatch):
 def test_a_429_while_fetching_a_page_is_a_clear_unavailable_error(monkeypatch):
     from zotero_cli.infra import arxiv_lib
 
-    monkeypatch.setattr(arxiv_lib, "_client", lambda: _FakeArxivClient(_http_error(429)))
+    monkeypatch.setattr(
+        arxiv_lib.arxiv, "Client", lambda **kwargs: _FakeArxivClient(_http_error(429))
+    )
 
     gateway = ArxivLibGateway()
 
     with pytest.raises(Unavailable, match="rate limiting"):
         gateway.search_page("agile")
+
+
+# --- Issue #806: year window (by submission date); arXiv has no language field -----------------------
+
+LIMITED = QuerySpec(("agile",), year_from=2020, year_to=2024, languages=("en",))
+
+
+def test_arxiv_applies_the_years_but_not_the_languages():
+    assert ArxivLibGateway().applied_limits(LIMITED) == {"years"}
+    assert "submission" in ArxivLibGateway.limit_notes["years"]
+
+
+def test_the_window_is_a_submission_date_range_anded_to_the_question():
+    query = ArxivLibGateway().build_query(LIMITED)
+
+    assert query == "(ti:agile OR abs:agile) AND submittedDate:[202001010000 TO 202412312359]"
+
+
+def test_an_open_end_uses_the_extreme_dates():
+    gateway = ArxivLibGateway()
+
+    assert gateway.build_query(QuerySpec(("agile",), year_from=2020)).endswith(
+        "[202001010000 TO 999912312359]"
+    )
+    assert gateway.build_query(QuerySpec(("agile",), year_to=2024)).endswith(
+        "[000001010000 TO 202412312359]"
+    )
+
+
+def test_languages_are_left_out_and_strict_refuses():
+    gateway = ArxivLibGateway()
+    strict = QuerySpec(("agile",), languages=("en",), strict_limits=True)
+
+    assert gateway.build_query(QuerySpec(("agile",), languages=("en",))) == "ti:agile OR abs:agile"
+    with pytest.raises(Unsupported, match="languages"):
+        gateway.build_query(strict)
+
+
+# --- Issue #828: one request at a time, and a refusal is every caller's -----------------------------
+
+
+@patch("zotero_cli.infra.arxiv_lib.arxiv.Client")
+def test_a_429_from_arxiv_leaves_it_alone_for_every_caller(MockClient):
+    from zotero_cli.core.utils.host_throttle import HOST_THROTTLE
+    from zotero_cli.core.utils.rate_policies import policy_for
+
+    MockClient.return_value._parse_feed.side_effect = _http_error(429)
+
+    gateway = ArxivLibGateway()
+    with pytest.raises(Unavailable):
+        gateway.count("agile")
+
+    assert (
+        HOST_THROTTLE.cooldown_left("export.arxiv.org")
+        > policy_for("export.arxiv.org").cooldown - 5
+    )
+
+
+@patch("zotero_cli.infra.arxiv_lib.arxiv.Client")
+def test_arxiv_is_asked_one_request_at_a_time_and_the_place_is_given_back(MockClient):
+    from zotero_cli.core.utils.host_throttle import HOST_THROTTLE
+
+    MockClient.return_value._parse_feed.side_effect = _http_error(500)
+
+    gateway = ArxivLibGateway()
+    with pytest.raises(Unavailable):
+        gateway.count("agile")
+
+    # nobody holds arXiv's one place any more
+    held = HOST_THROTTLE._records().transact("export.arxiv.org", lambda s, now: s.get("leases"))
+    assert not held
+
+
+def test_arxiv_allows_one_request_at_a_time_in_the_policy():
+    from zotero_cli.core.utils.rate_policies import policy_for
+
+    assert policy_for("export.arxiv.org").max_concurrent == 1

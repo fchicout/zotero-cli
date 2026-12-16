@@ -1,17 +1,20 @@
 import re
+from contextlib import contextmanager
 from typing import Iterator, List, Tuple
 
 import arxiv
 
 from zotero_cli.core.exceptions import RateLimited, Unavailable
-from zotero_cli.core.interfaces import ArxivGateway, CountedSearchProvider
+from zotero_cli.core.interfaces import ArxivGateway, CountedSearchProvider, QueryLimits
 from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
 from zotero_cli.core.utils.host_throttle import HOST_THROTTLE
 from zotero_cli.core.utils.rate_policies import policy_for
@@ -27,25 +30,36 @@ ARXIV_RETRIES = 2
 
 
 _ARXIV_HOST = "export.arxiv.org"
+_POLICY = policy_for(_ARXIV_HOST)
+# How long a place in arXiv's queue outlives one request (its retries and the waits between
+# them), and one listing that reads several pages; a place nobody releases expires by itself.
+_REQUEST_TTL = (ARXIV_RETRIES + 1) * _POLICY.timeout + ARXIV_RETRIES * ARXIV_DELAY_SECONDS + 5
+_LISTING_TTL = 180.0
 
 
-def _wait_for_turn() -> None:
-    """Every call builds its own `arxiv.Client`, which spaces only the requests of that client:
-    a loop of `count()` calls went out as fast as arXiv answered, against its "one request every
-    three seconds". The calls of one process now share the host throttle (Issue #753)."""
-    HOST_THROTTLE.wait(_ARXIV_HOST, ARXIV_DELAY_SECONDS)
+@contextmanager
+def _turn(ttl: float = _REQUEST_TTL) -> Iterator[arxiv.Client]:
+    """arXiv's turn, and a client for the call that takes it.
 
-
-def _client() -> arxiv.Client:
-    """A client for one call, made when the call's turn comes."""
-    _wait_for_turn()
-    return arxiv.Client(num_retries=ARXIV_RETRIES, delay_seconds=ARXIV_DELAY_SECONDS)
+    Every call builds its own `arxiv.Client`, which spaces only the requests of that client: a
+    loop of `count()` calls went out as fast as arXiv answered, against its "one request every
+    three seconds". The calls of every process on this machine now share the host throttle
+    (Issues #753, #756), and the place held while the request runs keeps them one at a time
+    ("one connection at a time"), and after a refusal any of them met (Issue #828)."""
+    with HOST_THROTTLE.acquire(
+        _ARXIV_HOST,
+        ARXIV_DELAY_SECONDS,
+        max_concurrent=_POLICY.max_concurrent,
+        lease_ttl=ttl,
+    ):
+        yield arxiv.Client(num_retries=ARXIV_RETRIES, delay_seconds=ARXIV_DELAY_SECONDS)
 
 
 def _unavailable(error: arxiv.HTTPError) -> Unavailable:
     """A failed arXiv request as the CLI's own error (exit 5) with a message that says what
     to do, instead of the library's traceback."""
     if error.status == 429:
+        HOST_THROTTLE.cool(_ARXIV_HOST, _POLICY.cooldown)  # every caller leaves arXiv alone
         return RateLimited(
             "arXiv is rate limiting requests from this address (HTTP 429). Wait a while "
             "(often an hour) and try again; the API allows one request every 3 seconds."
@@ -57,12 +71,17 @@ def _unavailable(error: arxiv.HTTPError) -> Unavailable:
 _MAX_PAGE = 2000
 
 
-class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
+class ArxivLibGateway(ArxivGateway, CountedSearchProvider, QueryLimits):
     query_scopes = frozenset({FIELDS_TITLE_ABSTRACT, FIELDS_ANYWHERE})
+    # arXiv has no language metadata (Issue #806), and its date is the submission date.
+    supported_limits = frozenset({LIMIT_YEARS})
+    limit_notes = {LIMIT_YEARS: "the submission date"}
 
     def build_query(self, spec: QuerySpec) -> str:
         """arXiv's own dialect: `ti:` and `abs:` limit a term to the title and abstract, `all:`
-        searches every field (Issue #751)."""
+        searches every field (Issue #751). The years are `submittedDate:[202001010000 TO
+        202412312359]`, an open end being `000001010000` or `999912312359` (Issue #806)."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
@@ -70,7 +89,12 @@ class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
                 return f"ti:{word} OR abs:{word}"
             return f"all:{word}"
 
-        return combine(spec, term_expression)
+        clauses = []
+        if LIMIT_YEARS in self.applied_limits(spec):
+            low = "000001010000" if spec.year_from is None else f"{spec.year_from}01010000"
+            high = "999912312359" if spec.year_to is None else f"{spec.year_to}12312359"
+            clauses.append(f"submittedDate:[{low} TO {high}]")
+        return with_limits(combine(spec, term_expression), clauses)
 
     def search(
         self,
@@ -102,12 +126,11 @@ class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
             query=query, max_results=max_results, sort_by=criterion, sort_order=order
         )
 
-        results = _client().results(search)
-
-        try:
-            yield from self._map_results(results)
-        except arxiv.HTTPError as error:
-            raise _unavailable(error) from error
+        with _turn(_LISTING_TTL) as client:
+            try:
+                yield from self._map_results(client.results(search))
+            except arxiv.HTTPError as error:
+                raise _unavailable(error) from error
 
     @staticmethod
     def _map_results(results: Iterator[arxiv.Result]) -> Iterator[ResearchPaper]:
@@ -143,12 +166,12 @@ class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
         request of arXiv's one-every-3-seconds allowance, not two (Issue #752)."""
         size = max(1, min(max_results, _MAX_PAGE))
         search = arxiv.Search(query=query, max_results=size)
-        client = _client()
-        url = client._format_url(search, 0, size)
-        try:
-            feed = client._parse_feed(url, first_page=True)
-        except arxiv.HTTPError as error:
-            raise _unavailable(error) from error
+        with _turn() as client:
+            url = client._format_url(search, 0, size)
+            try:
+                feed = client._parse_feed(url, first_page=True)
+            except arxiv.HTTPError as error:
+                raise _unavailable(error) from error
         return int(feed.header.total_results), list(self._map_results(iter(feed.results)))
 
     def count(self, query: str) -> int:
@@ -166,10 +189,10 @@ class ArxivLibGateway(ArxivGateway, CountedSearchProvider):
         third-party-private state we're guessing at).
         """
         search = arxiv.Search(query=query, max_results=1)
-        client = _client()
-        url = client._format_url(search, 0, 1)
-        try:
-            feed = client._parse_feed(url, first_page=True)
-        except arxiv.HTTPError as error:
-            raise _unavailable(error) from error
+        with _turn() as client:
+            url = client._format_url(search, 0, 1)
+            try:
+                feed = client._parse_feed(url, first_page=True)
+            except arxiv.HTTPError as error:
+                raise _unavailable(error) from error
         return int(feed.header.total_results)

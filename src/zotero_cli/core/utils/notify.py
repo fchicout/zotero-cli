@@ -21,6 +21,11 @@ def set_default_notify(notify: Optional[Notify]) -> None:
     _default_notify = notify
 
 
+def default_notify() -> Optional[Notify]:
+    """The process-wide sink, or None when nothing (a library user) has installed one."""
+    return _default_notify
+
+
 def notify_or_log(
     notify: Optional[Notify],
     log: logging.Logger,

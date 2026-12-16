@@ -69,6 +69,7 @@ Parity between the three faces is a rule for every change, not a goal for later:
 | `system restore` | write | `zotero_cli.core.services.restore_service : RestoreService.restore_archive` | not offered: restores an archive path the caller chooses, and deletes |
 | `system selftest` | read | `zotero_cli.core.services.selftest : run_selftest` | not offered: it tests the installation, not the library |
 | `system switch` | local | `zotero_cli.core.config : ConfigManager.save_group_context` | not offered: changes the local configuration, not the library |
+| `system throttle` | read | `zotero_cli.core.utils.throttle_status : throttle_status` | `throttle_status` |
 | `system verify` | read | `zotero_cli.core.services.verify_service : VerifyService.verify_archive` | not offered: it reads an archive path the caller chooses |
 | `tag add` | write | `zotero_cli.core.services.tag_service : TagService.add_tags_to_item` | `add_tags` |
 | `tag list` | read | `zotero_cli.core.services.tag_service : TagService.list_tags` | `list_tags` |

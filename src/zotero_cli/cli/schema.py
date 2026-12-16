@@ -39,6 +39,7 @@ COMMAND_EFFECTS: Dict[str, str] = {
             "system info",
             "system jobs list",
             "system selftest",
+            "system throttle",
             "system verify",
             "tag list",
         ],

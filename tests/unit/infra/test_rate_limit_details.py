@@ -113,7 +113,7 @@ def test_every_request_records_the_budget(monkeypatch):
     answer.status_code = 200
     answer.headers.update({"x-ratelimit-limit-usd": "1", "x-ratelimit-remaining-usd": "0.5"})
     monkeypatch.setattr(client.session, "get", lambda *a, **k: answer)
-    monkeypatch.setattr(client, "_apply_rate_limit", lambda: None)
+    monkeypatch.setattr(client, "_apply_rate_limit", lambda **_: None)
 
     client._get(params={"search": "q"})
 

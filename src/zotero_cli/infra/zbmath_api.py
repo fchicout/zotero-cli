@@ -7,10 +7,14 @@ from zotero_cli.core.models import ResearchPaper
 from zotero_cli.core.query_spec import (
     FIELDS_ANYWHERE,
     FIELDS_TITLE_ABSTRACT,
+    LIMIT_LANGUAGES,
+    LIMIT_YEARS,
     QuerySpec,
     combine,
     quote,
+    with_limits,
 )
+from zotero_cli.core.utils.languages import ENGLISH_NAME
 from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
@@ -50,8 +54,14 @@ class ZBMathAPIClient(PagedSearchClient, MetadataProvider):
 
         return self._lookup(identifier, fetch)
 
+    supported_limits = frozenset({LIMIT_YEARS, LIMIT_LANGUAGES})
+    language_codes = ENGLISH_NAME  # `la:` takes English names: English, Portuguese, German
+
     def build_query(self, spec: QuerySpec) -> str:
-        """zbMATH's dialect: `ti:` and `ab:` limit a term, `|` is OR and `&` is AND."""
+        """zbMATH's dialect: `ti:` and `ab:` limit a term, `|` is OR and `&` is AND. The limits
+        are fielded terms ANDed to the question (Issue #804): `py:2020-2024` (`py:2020-` and
+        `py:-2024` for an open end) and `la:English`, several as `(la:English | la:German)`."""
+        self.enforce_limits(spec)
 
         def term_expression(term: str) -> str:
             word = quote(term)
@@ -59,7 +69,17 @@ class ZBMathAPIClient(PagedSearchClient, MetadataProvider):
                 return f"ti:{word} | ab:{word}"
             return word
 
-        return combine(spec, term_expression, any_operator="|", all_operator="&")
+        applied = self.applied_limits(spec)
+        clauses = []
+        if LIMIT_YEARS in applied:
+            low = "" if spec.year_from is None else spec.year_from
+            high = "" if spec.year_to is None else spec.year_to
+            clauses.append(f"py:{low}-{high}")
+        if LIMIT_LANGUAGES in applied:
+            names = [f"la:{name}" for name in self.language_values(spec)]
+            clauses.append(names[0] if len(names) == 1 else f"({' | '.join(names)})")
+        question = combine(spec, term_expression, any_operator="|", all_operator="&")
+        return with_limits(question, clauses, "&")
 
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False

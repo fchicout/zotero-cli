@@ -233,7 +233,18 @@ def test_no_report_tool_maps_to_a_write_command():
         "get_environment_info",
         "list_groups",
         "list_jobs",
+        "throttle_status",
     ):
         command = TOOL_COMMANDS[tool]
         assert command is not None
         assert COMMAND_EFFECTS[command] == "read", tool
+
+
+def test_the_throttle_tool_needs_no_library_and_lists_quiet_sources_on_request(jobs):
+    tools = _tools(jobs, sources=False)  # it reads the throttle, not the library
+
+    everything = tools.throttle_status(only_active=False)
+
+    assert everything["returned"] == len(everything["hosts"])
+    assert "api.core.ac.uk" in [row["host"] for row in everything["hosts"]]
+    assert tools.throttle_status() == {"returned": 0, "hosts": []}

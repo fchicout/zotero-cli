@@ -13,19 +13,19 @@ Kept equal to the code by a test (`tests/unit/core/test_provider_docs.py`). "Loo
 <!-- provider-matrix:begin -->
 | Source | Factory | Lookup by identifier | `search` | `count` | `search_page` | `build_query` limits to | years | languages |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- | :--- |
-| arXiv | `GatewayFactory.get_arxiv_gateway()` | no | yes | yes | yes | title and abstract | no | no |
-| Semantic Scholar | `GatewayFactory.get_semantic_scholar_client()` | yes | yes | yes | yes | anywhere only | no | no |
+| arXiv | `GatewayFactory.get_arxiv_gateway()` | no | yes | yes | yes | title and abstract | yes (the submission date) | no |
+| Semantic Scholar | `GatewayFactory.get_semantic_scholar_client()` | yes | yes | yes | yes | anywhere only | yes | no |
 | OpenAlex | `GatewayFactory.get_openalex_client()` | yes | yes | yes | yes | title and abstract | yes | yes (detected from the text; works with none are left out) |
-| PubMed | `GatewayFactory.get_pubmed_client()` | yes | yes | yes | yes | title and abstract | no | no |
+| PubMed | `GatewayFactory.get_pubmed_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
 | Europe PMC | `GatewayFactory.get_europepmc_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
 | CORE | `GatewayFactory.get_core_client()` | yes | yes | yes | yes | anywhere only | no | no |
-| DOAJ | `GatewayFactory.get_doaj_client()` | yes | yes | yes | yes | title and abstract | no | no |
-| ERIC | `GatewayFactory.get_eric_client()` | yes | yes | yes | yes | title and abstract | no | no |
-| INSPIRE-HEP | `GatewayFactory.get_inspire_hep_client()` | yes | yes | yes | yes | title and abstract | no | no |
-| zbMATH Open | `GatewayFactory.get_zbmath_client()` | yes | yes | yes | yes | title and abstract | no | no |
-| BDTD | `GatewayFactory.get_bdtd_client()` | yes | yes | yes | yes | anywhere only | no | no |
-| OASIS.BR | `GatewayFactory.get_oasisbr_client()` | no | yes | yes | yes | anywhere only | no | no |
-| La Referencia | `GatewayFactory.get_lareferencia_client()` | no | yes | yes | yes | anywhere only | no | no |
+| DOAJ | `GatewayFactory.get_doaj_client()` | yes | yes | yes | yes | title and abstract | yes | yes (the journal's language, not the article's) |
+| ERIC | `GatewayFactory.get_eric_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
+| INSPIRE-HEP | `GatewayFactory.get_inspire_hep_client()` | yes | yes | yes | yes | title and abstract | yes | no |
+| zbMATH Open | `GatewayFactory.get_zbmath_client()` | yes | yes | yes | yes | title and abstract | yes | yes |
+| BDTD | `GatewayFactory.get_bdtd_client()` | yes | yes | yes | yes | anywhere only | yes | yes |
+| OASIS.BR | `GatewayFactory.get_oasisbr_client()` | no | yes | yes | yes | anywhere only | yes | yes |
+| La Referencia | `GatewayFactory.get_lareferencia_client()` | no | yes | yes | yes | anywhere only | yes | yes |
 | DBLP | `GatewayFactory.get_dblp_client()` | yes | no | no | no | - | - | - |
 | HAL | `GatewayFactory.get_hal_client()` | yes | no | no | no | - | - | - |
 <!-- provider-matrix:end -->
@@ -92,7 +92,7 @@ OpenAlex also reports its budget with every answer: `OpenAlexAPIClient.last_usag
 
 ## What the client does before it fails
 
-- **Pacing.** Requests to a host are spaced by the interval in the rate-policy table ([DATA_SOURCES.md](DATA_SOURCES.md#request-rates)), per process. `ZOTERO_CLI_SHARED_THROTTLE=1` shares the slots between the processes of one user on one machine; a program can pass its own backend with `HOST_THROTTLE.use_backend(...)` (`zotero_cli.core.utils.host_throttle`).
+- **Pacing.** Requests to a host are spaced by the interval in the rate-policy table ([DATA_SOURCES.md](DATA_SOURCES.md#request-rates)), for every process of one user on one machine (shared by default; `ZOTERO_CLI_SHARED_THROTTLE=0` keeps it per process). A refusal (HTTP 429, or a 502/503/504 with `Retry-After`) is remembered for the host, so the other callers wait it out too, and a host that allows one request at a time (arXiv) gets one. `ZOTERO_CLI_THROTTLE_BACKEND=sqlite` keeps that state in one SQLite database instead of one file per host. A program can pass its own backend with `HOST_THROTTLE.use_backend(...)` (`zotero_cli.core.utils.host_throttle`).
 - **Connection errors, timeouts and HTTP 502/503/504** are tried up to three times, waiting 2 s and then 4 s. Other 5xx are not retried.
 - **HTTP 429** is waited out at most twice, never more than 30 s each time, then raises `RateLimited` (or `QuotaExhausted` for a longer wait).
 - **Timeout** per request comes from the same table (10 s by default).

@@ -20,31 +20,38 @@ When a provider answers `429 Too Many Requests`, the metadata clients wait what 
 
 ### Request rates
 
-**Pacing is per process, not per machine.** Two processes of one program (two shell commands run at once, a server and a worker, two replicas) each keep their own clock, so together they can break a provider's rule (arXiv: one request every three seconds across everything under your control). To keep the rule across processes on one machine, set `ZOTERO_CLI_SHARED_THROTTLE=1`: the next free time of each host is then kept in small files under the per-user state directory (`throttle/`), under a file lock. A program that uses zotero-cli as a library can supply its own backend (a database row, Redis) with `HOST_THROTTLE.use_backend(...)`; it needs one method, `reserve(host, interval) -> seconds to wait`.
+**Pacing is shared by every process of one user on one machine.** Two processes of one program (two shell commands run at once, a server and a worker) would each keep their own clock and together break a provider's rule (arXiv: one request every three seconds across everything under your control). So what each host remembers is kept in small files under the per-user state directory (`throttle/`), under a file lock: when its next slot is free, until when it asked to be left alone, and which requests are in flight. `ZOTERO_CLI_SHARED_THROTTLE=0` keeps it per process instead (a read-only home, a test); a directory that cannot be used does the same.
 
-Each client paces its requests to the host and uses the timeout below. The table is the one the code reads (`src/zotero_cli/core/utils/rate_policies.py`); a test keeps the two equal. Where the source says "project default", no per-second limit was found and the client keeps to about 3 requests a second. The pacing is per process, not per machine.
+- **A refusal is every caller's (Issue #828).** After an HTTP 429 (or a 502/503/504 that carries `Retry-After`) the host is left alone for what it asked, or for the *Cool-down* below when it gave no time and the request was not retried. Every caller sharing the state waits that out before its next request, spaced by the interval, instead of asking the provider again. A wait longer than 30 seconds (a daily allowance) is not waited out inside a command or a call: it raises `RateLimited` at once, with the time left in `retry_after`.
+- **One at a time, where the host asks (Issue #828).** *In flight* is how many requests to the host may run at once (arXiv: one connection). A caller takes a place for the length of its request and gives it back; a place nobody gives back (a crashed process) expires.
+- **An allowance is counted (Issue #829).** For a host whose day or month allowance is a published number (CORE: 3,000 requests a month; Unpaywall: 100,000 a day; marked "counted here" in the table), every request that is sent is counted in the shared state, for the UTC day or month it falls in; the count starts again by itself when the window ends. Once the count reaches the limit nothing more is sent: the call raises `QuotaExhausted` with `resets_at`, so a job can schedule its next try. One notice says so at 80%. When the provider itself says the allowance is spent (an HTTP 429 asking for a long wait), the count is set to the limit, so every caller stops, not only the one that was refused. The count is this machine's view of its own requests: other applications using the same key are not seen, and the provider's word wins.
+- **Waiting is the default, and it says so.** A wait over five seconds is announced once: as a line on stderr in the CLI, as a `ThrottleWarning` for a program that uses the library. A program that would rather fail than wait can turn that into an exception with `warnings.simplefilter("error", ThrottleWarning)`, or give the call a deadline (`deadline`), which refuses a turn that does not fit it.
+- **One file or one database (Issue #834).** By default each host's record is a small JSON file. `ZOTERO_CLI_THROTTLE_BACKEND=sqlite` keeps them in one SQLite database (`throttle.sqlite` in the same directory; `ZOTERO_CLI_THROTTLE_DB` chooses another path): every update is one transaction, so nothing is lost when several processes or threads update at once, and a process that dies in the middle leaves the record as it was. The files an earlier run left are taken in once, so a cool-down in progress is not forgotten. If the database cannot be opened, the files are used and a warning says so. In a measurement with one to eight worker processes each updating one host's record in turn, the database did about 30,000 updates a second for a single worker and the files about 1,000 (the database keeps one connection per thread open; the files take a lock and rewrite the file each time). The files remain the default.
+- **Across machines or replicas**, a program supplies its own backend (a database row, Redis) with `HOST_THROTTLE.use_backend(...)`: an object with `transact(host, change)` shares everything above; one with only `reserve(host, interval) -> seconds to wait` still shares the slots, and keeps cooldowns and places per process.
+
+Each client paces its requests to the host and uses the timeout below. The table is the one the code reads (`src/zotero_cli/core/utils/rate_policies.py`); a test keeps the two equal. Where the source says "project default", no per-second limit was found and the client keeps to about 3 requests a second. Pacing, cool-downs and places in flight are shared by the processes of one machine (see above).
 
 <!-- rate-policies:begin -->
-| Host | Seconds between requests | With an API key | Allowance | Timeout (s) | Source |
-| :--- | ---: | ---: | :--- | ---: | :--- |
-| `api.archives-ouvertes.fr` | 0.34 |  |  | 10 | https://api.archives-ouvertes.fr/docs ; no limit per second found; the project default of about 3 requests/s |
-| `api.core.ac.uk` | 0.34 |  | 3,000 requests a month with a free key | 10 | https://core.ac.uk/services/api ; no limit per second found; the project default of about 3 requests/s |
-| `api.crossref.org` | 0.34 |  |  | 10 | https://api.crossref.org/ ; no limit per second found; the project default of about 3 requests/s |
-| `api.ies.ed.gov` | 0.34 |  |  | 10 | https://eric.ed.gov/?api ; no limit found; no limit per second found; the project default of about 3 requests/s |
-| `api.openalex.org` | 0.34 |  | a daily usage allowance (resets at midnight UTC) | 10 | https://docs.openalex.org/ ; no limit per second found; the project default of about 3 requests/s |
-| `api.semanticscholar.org` | 1.1 |  |  | 10 | https://api.semanticscholar.org/api-docs/ (1 request/s with a key) |
-| `api.unpaywall.org` | 0.34 |  | 100,000 requests a day | 10 | https://unpaywall.org/products/api ; no limit per second found; the project default of about 3 requests/s |
-| `api.zbmath.org` | 0.34 |  |  | 10 | https://zbmath.org/static/api/ ; no limit found; no limit per second found; the project default of about 3 requests/s |
-| `bdtd.ibict.br` | 0.34 |  |  | 10 | https://bdtd.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
-| `buscador.lareferencia.info` | 0.34 |  |  | 10 | https://www.lareferencia.info/ ; no limit per second found; the project default of about 3 requests/s |
-| `dblp.org` | 0.34 |  |  | 10 | https://dblp.org/faq/ ; no limit per second found; the project default of about 3 requests/s |
-| `doaj.org` | 0.34 |  |  | 10 | https://doaj.org/api/ ; no limit per second found; the project default of about 3 requests/s |
-| `eutils.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
-| `export.arxiv.org` | 3 |  |  | 10 | https://info.arxiv.org/help/api/tou.html (one request every 3 seconds) |
-| `inspirehep.net` | 0.34 |  |  | 10 | https://inspirehep.net/help/knowledge-base/inspire-api-overview ; no limit per second found; the project default of about 3 requests/s |
-| `oasisbr.ibict.br` | 0.34 |  |  | 10 | https://oasisbr.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
-| `www.ebi.ac.uk` | 0.34 |  |  | 10 | https://europepmc.org/RestfulWebService ; no hard limit published; no limit per second found; the project default of about 3 requests/s |
-| `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
+| Host | Seconds between requests | With an API key | Allowance | Timeout (s) | In flight | Cool-down (s) | Source |
+| :--- | ---: | ---: | :--- | ---: | ---: | ---: | :--- |
+| `api.archives-ouvertes.fr` | 0.34 |  |  | 10 |  | 30 | https://api.archives-ouvertes.fr/docs ; no limit per second found; the project default of about 3 requests/s |
+| `api.core.ac.uk` | 0.34 |  | 3,000 requests a month with a free key (counted here) | 10 |  | 30 | https://core.ac.uk/services/api ; no limit per second found; the project default of about 3 requests/s |
+| `api.crossref.org` | 0.34 |  |  | 10 |  | 30 | https://api.crossref.org/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.ies.ed.gov` | 0.34 |  |  | 10 |  | 30 | https://eric.ed.gov/?api ; no limit found; no limit per second found; the project default of about 3 requests/s |
+| `api.openalex.org` | 0.34 |  | a daily usage allowance (resets at midnight UTC) | 10 |  | 30 | https://docs.openalex.org/ ; no limit per second found; the project default of about 3 requests/s |
+| `api.semanticscholar.org` | 1.1 |  |  | 10 |  | 30 | https://api.semanticscholar.org/api-docs/ (1 request/s with a key) |
+| `api.unpaywall.org` | 0.34 |  | 100,000 requests a day (counted here) | 10 |  | 30 | https://unpaywall.org/products/api ; no limit per second found; the project default of about 3 requests/s |
+| `api.zbmath.org` | 0.34 |  |  | 10 |  | 30 | https://zbmath.org/static/api/ ; no limit found; no limit per second found; the project default of about 3 requests/s |
+| `bdtd.ibict.br` | 0.34 |  |  | 10 |  | 30 | https://bdtd.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
+| `buscador.lareferencia.info` | 0.34 |  |  | 10 |  | 30 | https://www.lareferencia.info/ ; no limit per second found; the project default of about 3 requests/s |
+| `dblp.org` | 0.34 |  |  | 10 |  | 30 | https://dblp.org/faq/ ; no limit per second found; the project default of about 3 requests/s |
+| `doaj.org` | 0.34 |  |  | 10 |  | 30 | https://doaj.org/api/ ; no limit per second found; the project default of about 3 requests/s |
+| `eutils.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 |  | 30 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
+| `export.arxiv.org` | 3 |  |  | 10 | 1 | 300 | https://info.arxiv.org/help/api/tou.html (one request every 3 seconds, one connection at a time; after a 429 the block often lasts much longer than a minute) |
+| `inspirehep.net` | 0.34 |  |  | 10 |  | 30 | https://inspirehep.net/help/knowledge-base/inspire-api-overview ; no limit per second found; the project default of about 3 requests/s |
+| `oasisbr.ibict.br` | 0.34 |  |  | 10 |  | 30 | https://oasisbr.ibict.br/ ; no limit per second found; the project default of about 3 requests/s |
+| `www.ebi.ac.uk` | 0.34 |  |  | 10 |  | 30 | https://europepmc.org/RestfulWebService ; no hard limit published; no limit per second found; the project default of about 3 requests/s |
+| `www.ncbi.nlm.nih.gov` | 0.34 | 0.1 |  | 10 |  | 30 | https://www.ncbi.nlm.nih.gov/books/NBK25497/ (3 requests/s, 10 with a key) |
 <!-- rate-policies:end -->
 
 ### Query dialects

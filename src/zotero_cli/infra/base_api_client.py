@@ -8,7 +8,12 @@ import requests
 
 from zotero_cli.core.exceptions import QuotaExhausted, RateLimited, Unavailable
 from zotero_cli.core.models import ProviderUsage, ResearchPaper
-from zotero_cli.core.utils.host_throttle import HOST_THROTTLE, host_of
+from zotero_cli.core.utils.host_throttle import (
+    HOST_THROTTLE,
+    MAX_COOLDOWN_WAIT,
+    Permit,
+    host_of,
+)
 from zotero_cli.core.utils.rate_policies import RatePolicy, policy_for
 from zotero_cli.core.utils.retry_after import parse_retry_after
 from zotero_cli.core.utils.user_agent import user_agent
@@ -27,8 +32,11 @@ REQUEST_ERRORS = (requests.exceptions.RequestException, ValueError)
 # at midnight UTC) can't be waited out inside a command, so the request
 # fails at once with a warning that says so instead of hanging.
 MAX_RATE_LIMIT_RETRIES = 2
-MAX_RATE_LIMIT_WAIT = 30.0
+MAX_RATE_LIMIT_WAIT = MAX_COOLDOWN_WAIT
 _DEFAULT_RATE_LIMIT_WAIT = 5.0
+
+# Seconds a place in a host's queue of requests in flight outlives its request.
+_LEASE_MARGIN = 5.0
 
 # Connection errors and timeouts are tried this many times, waiting 2 s and then 4 s between.
 MAX_CONNECTION_ATTEMPTS = 3
@@ -210,6 +218,9 @@ class BaseAPIClient(ABC):
                 retry_after=retry_after,
             )
         resets_at = self._quota_resets_at(retry_after)
+        if self.policy.allowance is not None:
+            # The provider says it is spent: every caller sharing the count stops (Issue #829).
+            HOST_THROTTLE.exhaust(host_of(self.base_url), self.policy.allowance)
         when = f" It comes back at {resets_at:%Y-%m-%d %H:%M} UTC." if resets_at else ""
         return QuotaExhausted(
             f"{name} has used up its allowance (HTTP 429) while {doing}.{when}",
@@ -236,9 +247,24 @@ class BaseAPIClient(ABC):
     def _note_usage(self, response: requests.Response) -> None:
         """Reads the allowance headers of an answer into `last_usage`; none by default."""
 
-    def _apply_rate_limit(self) -> None:
-        """Waits for this host's turn (process-wide, Issue #715)."""
-        HOST_THROTTLE.wait(host_of(self.base_url), self.min_request_interval)
+    def _apply_rate_limit(self, max_wait: Optional[float] = None) -> Optional[Permit]:
+        """Waits for this host's turn: after the last request by the host's interval, after a
+        cooldown it asked for (whoever met it), and while the host's limit of requests in flight
+        is reached (Issues #715, #828). The permit is released when the request is over.
+        Raises `RateLimited` for a turn further away than `max_wait` or a cooldown too long to
+        wait out."""
+        return HOST_THROTTLE.acquire(
+            host_of(self.base_url),
+            self.min_request_interval,
+            max_concurrent=self.policy.max_concurrent,
+            lease_ttl=self.policy.timeout + _LEASE_MARGIN,
+            max_wait=max_wait,
+            allowance=self.policy.allowance,
+        )
+
+    def _cool_host(self, seconds: float) -> None:
+        """Every caller that shares the throttle leaves this host alone for `seconds`."""
+        HOST_THROTTLE.cool(host_of(self.base_url), seconds)
 
     def _lookup(
         self, identifier: str, fetch: Callable[[], Optional[ResearchPaper]]
@@ -325,22 +351,34 @@ class BaseAPIClient(ABC):
         provider = type(self).__name__
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
             budget.check(self._provider_label())
-            self._apply_rate_limit()
-            budget.check(self._provider_label())
-            budget.attempts += 1
-            response = self.session.get(url, params=params, timeout=budget.timeout(self.policy))
+            permit = self._apply_rate_limit(max_wait=budget.remaining())
+            try:
+                budget.check(self._provider_label())
+                budget.attempts += 1
+                response = self.session.get(url, params=params, timeout=budget.timeout(self.policy))
+            finally:
+                if isinstance(permit, Permit):
+                    permit.release()
             self._note_usage(response)
             if response.status_code in _BUSY_STATUSES:
+                busy_for = retry_after_seconds(response)
+                if busy_for:
+                    self._cool_host(busy_for)
                 raise _ServerBusy(f"{response.status_code} Server Error", response=response)
             if response.status_code != 429:
                 break
             requested = retry_after_seconds(response)
             wait = _DEFAULT_RATE_LIMIT_WAIT * (attempt + 1) if requested is None else requested
-            if (
+            giving_up = (
                 wait > MAX_RATE_LIMIT_WAIT
                 or attempt == MAX_RATE_LIMIT_RETRIES
                 or not budget.allows(wait)
-            ):
+            )
+            # The refusal is recorded for every caller sharing the throttle (Issue #828): a
+            # retry waits what was asked; giving up leaves the host alone for at least its
+            # cool-down, so that no other caller asks again at once.
+            self._cool_host(max(wait, self.policy.cooldown) if giving_up else wait)
+            if giving_up:
                 logger.warning(
                     "%s: rate limited (HTTP 429), not retrying%s. Its limit or daily quota is "
                     "used up; try again later or configure an API key for this provider.",
@@ -355,7 +393,8 @@ class BaseAPIClient(ABC):
                 attempt + 1,
                 MAX_RATE_LIMIT_RETRIES,
             )
-            time.sleep(wait)
+            # No sleep here: the cooldown recorded above is waited out by the next
+            # `_apply_rate_limit`, once, for this caller and every other one sharing it.
         try:
             response.raise_for_status()
         except requests.exceptions.HTTPError as error:

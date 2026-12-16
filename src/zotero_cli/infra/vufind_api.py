@@ -6,6 +6,14 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple, cast
 
 from zotero_cli.core.models import ResearchPaper
+from zotero_cli.core.query_spec import (
+    LIMIT_LANGUAGES,
+    LIMIT_YEARS,
+    QuerySpec,
+    attach_limits,
+    split_limits,
+)
+from zotero_cli.core.utils.languages import ISO3_BIBLIOGRAPHIC
 from zotero_cli.infra.paged_search import PagedSearchClient
 
 logger = logging.getLogger(__name__)
@@ -31,21 +39,60 @@ RECORD_FIELDS = [
 FIELD_PARAM = "field[]"
 
 
+# VuFind's repeated filter parameter, and the year-range filter it takes.
+FILTER_PARAM = "filter[]"
+
+
 class VuFindClient(PagedSearchClient):
     # The most records one request may ask for.
     max_per_page = 20
 
+    # Both limits are request parameters, not part of `lookfor` (Issue #807): `filter[]=publishDate:
+    # [2020 TO 2024]` and `filter[]=language:por`, the language in the three-letter MARC code.
+    supported_limits = frozenset({LIMIT_YEARS, LIMIT_LANGUAGES})
+    language_codes = ISO3_BIBLIOGRAPHIC
+
+    def build_query(self, spec: QuerySpec) -> str:
+        """The question, with the limits carried after it (`attach_limits`) for `_page_request` to
+        turn into `filter[]` parameters."""
+        self.enforce_limits(spec)
+        applied = self.applied_limits(spec)
+        limits: Dict[str, str] = {}
+        if LIMIT_YEARS in applied:
+            low = "*" if spec.year_from is None else str(spec.year_from)
+            high = "*" if spec.year_to is None else str(spec.year_to)
+            limits["years"] = f"{low} TO {high}"
+        if LIMIT_LANGUAGES in applied:
+            limits["languages"] = ",".join(self.language_values(spec))
+        return attach_limits(super().build_query(spec), **limits)
+
+    @staticmethod
+    def _filters(limits: Dict[str, str]) -> List[str]:
+        filters = []
+        if limits.get("years"):
+            filters.append(f"publishDate:[{limits['years']}]")
+        languages = [code for code in limits.get("languages", "").split(",") if code]
+        # Repeated filters are ANDed; the `~` prefix puts values in one OR group.
+        prefix = "~" if len(languages) > 1 else ""
+        filters.extend(f"{prefix}language:{code}" for code in languages)
+        return filters
+
     def _page_request(
         self, query: str, offset: int, limit: int, count_only: bool = False
     ) -> Tuple[str, Dict[str, Any]]:
+        question, limits = split_limits(query)
         # VuFind pages by number (from 1) and size, so `offset` is a multiple of `limit`.
-        return "search", {
-            "lookfor": query,
+        params: Dict[str, Any] = {
+            "lookfor": question,
             "type": "AllFields",
             FIELD_PARAM: ["id"] if count_only else RECORD_FIELDS,
             "limit": limit,
             "page": offset // limit + 1,
         }
+        filters = self._filters(limits)
+        if filters:
+            params[FILTER_PARAM] = filters
+        return "search", params
 
     def _total(self, data: Dict[str, Any]) -> int:
         return int(data.get("resultCount") or 0)

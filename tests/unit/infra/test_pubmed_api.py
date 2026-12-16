@@ -60,7 +60,7 @@ def test_the_pmcid_lookup_is_paced_like_every_other_ncbi_request(client):
     ):
         client._resolve_pmcid_to_pmid("PMC123")
 
-    pace.assert_called_once_with()
+    pace.assert_called_once_with(max_wait=None)
 
 
 def test_the_pmcid_lookup_waits_out_a_429_and_retries(client):
@@ -75,7 +75,7 @@ def test_the_pmcid_lookup_waits_out_a_429_and_retries(client):
 
     assert pmid == "456"
     assert get.call_count == 2
-    sleep.assert_any_call(1.0)
+    assert any(call.args[0] == pytest.approx(1.0, abs=0.05) for call in sleep.call_args_list)
 
 
 def test_get_paper_metadata_paces_a_pmcid_once(client):
