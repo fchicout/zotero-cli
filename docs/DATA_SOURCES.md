@@ -56,7 +56,7 @@ Each client paces its requests to the host and uses the timeout below. The table
 
 ### Query dialects
 
-Each source writes a question in its own query language. A `QuerySpec` (`terms`, `match` = `any` or `all`, `fields` = `title_and_abstract` or `anywhere`) says what is asked, and a provider's `build_query(spec)` returns its dialect, or raises `Unsupported` where the source cannot express it. A source that cannot limit a search to the title and abstract says "anywhere only"; the table shows `agile OR scrum` for each (a test keeps it equal to what the code builds).
+Each source writes a question in its own query language. A `QuerySpec` (`terms`, `match` = `any` or `all`, `fields` = `title_and_abstract` or `anywhere`) says what is asked (or `groups`, an AND of OR-groups: Issue #823), and a provider's `build_query(spec)` returns its dialect, or raises `Unsupported` where the source cannot express it. A source that cannot limit a search to the title and abstract says "anywhere only"; the table shows `agile OR scrum` for each (a test keeps it equal to what the code builds).
 
 <!-- query-dialects:begin -->
 | Source | Limits to | `agile` or `scrum` |

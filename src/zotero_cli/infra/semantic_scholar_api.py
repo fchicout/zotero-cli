@@ -117,10 +117,10 @@ class SemanticScholarAPIClient(PagedSearchClient, MetadataProvider):
     def build_query(self, spec: QuerySpec) -> str:
         """Its plain search has no OR operator: only a single term can be asked (Issue #751)."""
         self.enforce_limits(spec)
-        if len(spec.terms) > 1:
+        if spec.term_count > 1:
             raise Unsupported(
                 "Semantic Scholar's plain search has no OR operator, so it cannot be asked "
-                f"for {len(spec.terms)} terms at once; ask for one term, or use another source."
+                f"for {spec.term_count} terms at once; ask for one term, or use another source."
             )
         question = super().build_query(spec)
         if LIMIT_YEARS not in self.applied_limits(spec):
