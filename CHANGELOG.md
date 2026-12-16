@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+## [4.5.3] - 2026-12-16
+
+A small release. A question to the search sources can now be an AND of OR-groups, the usual shape of a literature-review query (`QuerySpec(groups=...)`). Releases publish PEP 740 provenance attestations to PyPI, and the release process is harder to misuse: the PyPI upload waits for the maintainer's approval, and `release/*` branches, version tags and `main` are protected.
+
+### ✨ Added
+- **Release hardening: the PyPI upload waits for an approval, `release/*` branches are protected (#824, #825):** the `pypi` environment has a required reviewer, so a release run stops at `publish-pypi` until the maintainer approves it; a ruleset restricts creating, updating and deleting `release/**` branches (admin bypass only); the `verify-tag` comment now says it guards against mistakes, not attackers. CONTRIBUTING explains the approval step and who can move branches and tags.
+- **A question can be an AND of OR-groups (#823):** `QuerySpec(groups=(("security alert", "anomaly report"), ("alert triage",)))` asks for works that match one term of every group, the usual shape of a literature-review query, so a caller can count how many works satisfy two blocks together and what each added block removes. Every provider with a boolean language keeps the grouping (parentheses or the source's own symbols), with the field limit inside each term and the year and language limits on the whole expression; Semantic Scholar, which has no OR, raises `Unsupported` for more than one term and never sends a looser question. `terms` with `match` is unchanged (`QuerySpec.clauses` shows both as groups). Library only, like `QuerySpec` itself.
+- **Releases publish PEP 740 attestations to PyPI (#827):** the `publish-pypi` job runs `astral-sh/attest-action` (pinned to a commit) before `uv publish`, so the wheel and the sdist carry a signed record of the workflow that built them; PyPI shows it as "Provenance" and serves it from its integrity API. It starts with the next release. The README says how to check it, and what it does not prove.
+
 ## [4.5.2] - 2026-12-16
 
 A release that gathers everything since 4.5.0 (its milestone, v4.5.2, carries it all, and tags and versions stay aligned from here on). Searches can be limited to a publication window and to languages in every provider (`QuerySpec.year_from`, `year_to`, `languages`). The request throttle is now a shared governor: a refusal met by one caller is known to the others, arXiv gets one request at a time, a day or month allowance (CORE, Unpaywall) is counted and stops a run before it is spent, `zotero-cli system throttle` and the `throttle_status` MCP tool show where each source stands, and the shared state can be kept in a SQLite database. Sharing is on by default (`ZOTERO_CLI_SHARED_THROTTLE=0` keeps it per process). Development now follows gitflow: work branches from `develop`, `main` holds released code only.

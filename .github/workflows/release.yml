@@ -39,6 +39,11 @@ jobs:
 
       # A patch release of an older line (4.1.1 while main is already 4.2) is tagged on a
       # `release/X.Y.x` branch cut from main's history, so those count as well.
+      # This guards against a mistake (tagging a feature branch), not against an attacker: a
+      # tag-triggered run uses the workflow file of the tagged commit, so whoever can write that
+      # commit can also edit this check. What stops a bad publish is outside the file: the
+      # `release/**` ruleset, the `v*` tag ruleset, and the required reviewer on the `pypi`
+      # environment (Issues #824, #825).
       - name: Check the tag points at a commit on main or a release branch
         if: github.event_name == 'push'
         run: |
@@ -608,6 +613,13 @@ jobs:
         with:
           name: python-dist
           path: dist
+
+      # PEP 740 attestations (Issue #827): `uv publish` uploads the
+      # `*.publish.attestation` files it finds beside the wheel and sdist but does
+      # not make them, so this step does. It signs with the job's OIDC token
+      # (`id-token: write` above), so PyPI can show which workflow built the files.
+      - name: Generate PEP 740 attestations
+        uses: astral-sh/attest-action@feb3cb0c981e24ce823147a4d0027be06c8276d5 # v0.0.8
 
       # --check-url skips files PyPI already has, so a rerun after a partial
       # upload finishes instead of failing on "file exists".
