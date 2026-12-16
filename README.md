@@ -153,7 +153,7 @@ curl -fsSL https://raw.githubusercontent.com/fchicout/zotero-cli/main/install.sh
 irm https://raw.githubusercontent.com/fchicout/zotero-cli/main/install.ps1 | iex
 ```
 
-**Verifying a download yourself:** every release from v2.8.12 on includes a `SHA256SUMS` file and signed build provenance. With the [GitHub CLI](https://cli.github.com/), `gh attestation verify zotero-cli-linux-amd64.tar.gz -R fchicout/zotero-cli` confirms the file was built by this repository's release workflow.
+**Verifying a download yourself:** every release from v2.8.12 on includes a `SHA256SUMS` file and signed build provenance. With the [GitHub CLI](https://cli.github.com/), `gh attestation verify zotero-cli-linux-amd64.tar.gz -R fchicout/zotero-cli` confirms the file was built by this repository's release workflow. Releases published to PyPI after 4.5.2 also carry [PEP 740](https://peps.python.org/pep-0740/) attestations for the wheel and the sdist: PyPI shows them on the file's page ("Provenance"), and `curl -s https://pypi.org/integrity/zotero-command-line/<version>/<file>/provenance` returns them (for example `.../4.5.3/zotero_command_line-4.5.3-py3-none-any.whl/provenance`). They say which workflow built the file, not that the source is trustworthy.
 
 Offline mode and Markdown/PDF text export work the same in the binary and from PyPI. The read-only MCP server (`mcp serve`) is an optional extra (`pip install 'zotero-command-line[mcp]'`) and is not in the binaries.
 
