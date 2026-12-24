@@ -45,6 +45,7 @@ uv export --locked --no-dev --no-hashes --no-emit-project -o /tmp/req.txt \
 - `tests/unit` is fast, offline and isolated: it never touches your real config or the network, and a test that tries to reach the network fails. Don't work around that; fake the service.
 - `tests/docs` checks that the documentation matches the CLI (every command and flag documented, nothing documented that doesn't exist).
 - `tests/e2e` talks to a **real** Zotero library and real services. It is skipped unless you opt in with `ZOTERO_CLI_E2E=1` and name a sandbox library in `ZOTERO_CLI_E2E_LIBRARY_ID`, and it writes to that library. Never point it at a library you care about, and never run it from a script, a scheduled job or a hook.
+- To run e2e for a commit and show the result in GitHub, use `uv run python scripts/e2e_report.py` with the same two variables. It needs a clean tree, a pushed commit and `gh`, and posts the commit status `e2e/local`: success only when no test failed or was skipped. Only counts are posted, never the library or the output. The status is the maintainer's own statement (anyone who can write statuses can post one), not proof that CI ran anything. Before a release, run it on the head of `develop`, which is the head of the pull request to `main`. `--dry-run` posts nothing.
 - `zotero-cli serve` exposes your library over HTTP: start it yourself, deliberately, never from automation.
 
 ### Architecture rules the tests enforce

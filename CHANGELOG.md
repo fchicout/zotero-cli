@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ## [Unreleased]
 
+### Added
+- **E2E results on the commit (#851):** `scripts/e2e_report.py` runs `tests/e2e` on the maintainer's machine against a sandbox library and posts the commit status `e2e/local`. No credential goes to GitHub Actions. The `serve` e2e test is no longer skipped unconditionally.
+
 ## [4.5.3] - 2026-12-16
 
 A small release. A question to the search sources can now be an AND of OR-groups, the usual shape of a literature-review query (`QuerySpec(groups=...)`). Releases publish PEP 740 provenance attestations to PyPI, and the release process is harder to misuse: the PyPI upload waits for the maintainer's approval, and `release/*` branches, version tags and `main` are protected.
