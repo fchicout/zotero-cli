@@ -61,7 +61,7 @@ class GenericScraperResolver(PDFResolver):
                 return None
 
             pdf_url = link_tag.get("href")
-            if not pdf_url:
+            if not pdf_url or not isinstance(pdf_url, str):
                 logger.info(f"{self.name}: Found selector but no href on {query_url}")
                 return None
 

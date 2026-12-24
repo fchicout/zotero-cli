@@ -109,7 +109,7 @@ def test_a_tool_call_returns_structured_data() -> None:
     result = _call(_tools(), "search_items", {"query": "book"})
 
     assert result.is_error is False
-    payload = result.structured_content["result"]
+    payload = result.structured_content
     assert payload["returned"] == 1
     assert payload["items"][0]["key"] == "K1"
 
