@@ -86,7 +86,7 @@ def test_a_call_previews_by_default_and_the_preview_writes_nothing():
 
     result = _run(call)
 
-    assert result.structured_content["result"]["preview"] is True
+    assert result.structured_content["preview"] is True
     world.items.trash_item.assert_not_called()
 
 
@@ -113,4 +113,4 @@ def test_the_async_fetch_pdf_tool_runs_inside_the_server():
         async with Client(server) as client:
             return await client.call_tool("fetch_pdf", {"key": "K1"})
 
-    assert _run(call).structured_content["result"]["preview"] is True
+    assert _run(call).structured_content["preview"] is True
