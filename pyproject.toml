@@ -73,7 +73,7 @@ zotero-cli = "zotero_cli.cli.main:main"
 # MCP server (Issue #557): `zotero-cli mcp serve` for AI clients. SDK imports are
 # lazy and confined to infra/mcp_server.py, so the base install doesn't pay for it.
 mcp = [
-    "mcp>=2.3,<3",
+    "mcp>=2.4,<3",
 ]
 dev = [
     "zotero-command-line[mcp]",

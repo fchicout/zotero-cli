@@ -7,6 +7,10 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 ### Added
 - **E2E results on the commit (#851):** `scripts/e2e_report.py` runs `tests/e2e` on the maintainer's machine against a sandbox library and posts the commit status `e2e/local`. No credential goes to GitHub Actions. The `serve` e2e test is no longer skipped unconditionally.
 
+### Changed
+- **MCP tool results are no longer wrapped in `result` (#849):** with `mcp` 2.4 a tool's `structuredContent` is the data itself (`{"items": [...]}`), not `{"result": {"items": [...]}}`. The `mcp` extra now requires `mcp>=2.4`, so every install returns the same shape. The text content is unaffected. A client that read `structuredContent["result"]` must read `structuredContent`.
+- Dependency update (#849): `mcp` 2.4.0, `mypy` 2.5.0, `ruff` 0.17.8, `fastapi` 0.168.3, `uvicorn` 0.58.0, `arxiv` 4.1.1 and others in `uv.lock`.
+
 ## [4.5.3] - 2026-12-16
 
 A small release. A question to the search sources can now be an AND of OR-groups, the usual shape of a literature-review query (`QuerySpec(groups=...)`). Releases publish PEP 740 provenance attestations to PyPI, and the release process is harder to misuse: the PyPI upload waits for the maintainer's approval, and `release/*` branches, version tags and `main` are protected.
