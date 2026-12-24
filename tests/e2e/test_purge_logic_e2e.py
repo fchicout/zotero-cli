@@ -1,3 +1,4 @@
+import time
 from typing import Any
 
 import pytest
@@ -13,23 +14,38 @@ def purge_service() -> Any:
     return PurgeService(gateway)
 
 
+# The newest arXiv submission when this was written (2026-12-23): cs.AI, "Busy Agents Act Like
+# Humans". The test imports it, so it has an item of its own even in an empty sandbox library.
+SEED_ARXIV_ID = "2612.39769"
+
+
 @pytest.mark.e2e
-def test_purge_logic_integration_e2e(purge_service: Any) -> None:
+def test_purge_logic_integration_e2e(
+    purge_service: Any, run_cli: Any, temp_collection: Any
+) -> None:
     """
     High-fidelity verification of PurgeService logic against real gateway structure.
     We test dry_run=True to avoid unintended side effects in the real library
     during this verification phase, while still hitting the full gateway stack.
     """
-    # 1. Test Attachment Discovery (Dry Run)
-    # Using a known parent item or searching for one
-    import itertools
+    res = run_cli(
+        ["import", "arxiv", "--query", f"id:{SEED_ARXIV_ID}", "--limit", "1"]
+        + ["--collection", temp_collection]
+    )
+    assert res.returncode == 0, res.stderr
+    assert "Imported 1 items" in res.stdout
 
-    from zotero_cli.core.models import ZoteroQuery
-
-    # LIMIT SCOPE: Only take first 5 items to avoid freezing on large libraries
-    items = list(itertools.islice(purge_service.gateway.search_items(ZoteroQuery()), 5))
-    if not items:
-        pytest.skip("No items in library to test purge discovery.")
+    # 1. Test Attachment Discovery (Dry Run), only on the item imported above
+    gateway = purge_service.gateway
+    collection_key = gateway.get_collection_id_by_name(temp_collection)
+    assert collection_key, f"collection {temp_collection} not found"
+    items: list[Any] = []
+    for _ in range(10):
+        items = list(gateway.get_items_in_collection(collection_key))
+        if items:
+            break
+        time.sleep(2)
+    assert items, "the imported paper did not appear in its collection"
 
     keys = [item.key for item in items]
 
