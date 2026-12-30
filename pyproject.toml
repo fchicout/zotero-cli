@@ -78,6 +78,7 @@ mcp = [
 dev = [
     "zotero-command-line[mcp]",
     "pytest-cov>=4.1.0",
+    "pytest-xdist>=3.9",
     "ruff>=0.1.0",
     "mypy>=1.5.0",
     "types-requests",
