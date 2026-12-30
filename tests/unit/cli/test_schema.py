@@ -44,7 +44,8 @@ def _command(schema: Dict[str, Any], *path: str) -> Dict[str, Any]:
 
 
 def _argument(command: Dict[str, Any], name: str) -> Dict[str, Any]:
-    return next(a for a in command["arguments"] if a["name"] == name)
+    arguments: List[Dict[str, Any]] = command["arguments"]
+    return next(a for a in arguments if a["name"] == name)
 
 
 def test_the_document_names_the_program_version_and_layout(schema: Dict[str, Any]) -> None:

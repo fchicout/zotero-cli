@@ -4,6 +4,7 @@ import pytest
 import requests
 
 from zotero_cli.core.models import ResearchPaper, ZoteroQuery
+from zotero_cli.infra.http_client import ZoteroHttpClient
 from zotero_cli.infra.zotero_api import ZoteroAPIClient
 
 
@@ -529,10 +530,15 @@ def test_a_saved_search_is_created_with_its_name_and_conditions(client):
     assert call.kwargs["json"] == [{"name": "Unread in Reviews", "conditions": conditions}]
 
 
-def test_a_refused_saved_search_gives_none(client):
+def test_a_refused_saved_search_gives_none(client, monkeypatch):
     client.http.session.post.side_effect = requests.ConnectionError("down")
+    # The retries happen; the waits between them (30 s in all) don't need to.
+    waits: list[float] = []
+    monkeypatch.setattr(ZoteroHttpClient._post_with_retries.retry, "sleep", waits.append)
 
     assert client.create_search("Anything", []) is None
+    assert client.http.session.post.call_count == 5
+    assert len(waits) == 4
 
 
 def test_a_restored_attachment_keeps_its_title_and_is_uploaded_under_its_own_file_name(

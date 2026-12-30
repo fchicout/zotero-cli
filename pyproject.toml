@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 # that differ from it only by separators (e.g. `zoterocli`). The command
 # stays `zotero-cli` and the import package stays `zotero_cli`.
 name = "zotero-command-line"
-version = "4.5.3"
+version = "4.5.4"
 description = "Manage your Zotero library from the command line: scripting, automation and LLM-assisted workflows."
 readme = "README.md"
 requires-python = ">=3.11.5"
@@ -73,11 +73,12 @@ zotero-cli = "zotero_cli.cli.main:main"
 # MCP server (Issue #557): `zotero-cli mcp serve` for AI clients. SDK imports are
 # lazy and confined to infra/mcp_server.py, so the base install doesn't pay for it.
 mcp = [
-    "mcp>=2.3,<3",
+    "mcp>=2.4,<3",
 ]
 dev = [
     "zotero-command-line[mcp]",
     "pytest-cov>=4.1.0",
+    "pytest-xdist>=3.9",
     "ruff>=0.1.0",
     "mypy>=1.5.0",
     "types-requests",

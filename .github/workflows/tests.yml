@@ -99,7 +99,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          uv run pytest tests/unit --cov=src/zotero_cli --cov-report=xml
+          uv run pytest tests/unit -n auto --cov=src/zotero_cli --cov-report=xml
 
       # Every documented example must parse, and the docs must match the CLI
       # (Issue #386). No network, no config.
@@ -116,9 +116,20 @@ jobs:
         run: |
           echo "value=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" >> "$GITHUB_OUTPUT"
 
+      # The scanner's Java runtime and analyzers, about half a minute to download on
+      # every run otherwise. It checks each file's hash against the server.
+      - name: Cache SonarQube scanner downloads
+        if: env.HAS_SONAR == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.sonar/cache
+          key: sonar-${{ runner.os }}-${{ hashFiles('.github/workflows/tests.yml') }}
+          restore-keys: |
+            sonar-${{ runner.os }}-
+
       - name: SonarQube Scan
         if: env.HAS_SONAR == 'true'
-        uses: sonarsource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: sonarsource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         with:
           # SonarQube's new-code baseline is "previous version": it only moves
           # when this value changes, so it must follow pyproject.toml.
@@ -132,9 +143,8 @@ jobs:
         uses: sonarsource/sonarqube-quality-gate-action@7a5fffe8e523c40e0c740b6bc2712ab503e52efa # v1.2.1
         timeout-minutes: 35
         with:
-          # sonar.fchicout.dev takes ~18 min to process an analysis (its
-          # Compute Engine, measured on 2026-09-27); 10 min timed out before
-          # the gate resolved. Still blocking: the job waits for the result.
+          # Usually resolves in under two minutes; the long limit is for a busy
+          # server (it once took ~18 min). Still blocking: the job waits for the result.
           pollingTimeoutSec: 1800
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -216,7 +226,7 @@ jobs:
       - name: Run unit tests
         run: |
           uv sync --locked --extra dev
-          uv run pytest tests/unit -q
+          uv run pytest tests/unit -q -n auto
 
   # The oldest version requires-python still accepts: PyPI users may be on it.
   # A separate job (not a matrix) so the required `test` check keeps its name.
@@ -245,4 +255,4 @@ jobs:
           uv run mypy . --python-version 3.11
 
       - name: Run unit tests
-        run: uv run pytest tests/unit -q
+        run: uv run pytest tests/unit -q -n auto
