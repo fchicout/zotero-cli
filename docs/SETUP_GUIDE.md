@@ -44,6 +44,8 @@ database_path = "/home/me/Zotero/zotero.sqlite"
 
 > **⚠️ Offline Mode scope:** `--offline` reads directly from your local `zotero.sqlite` file and does **not** filter by `library_id`/`library_type` - it operates across the *entire* local database. If Zotero Desktop syncs more than one library on this machine (your personal library plus any groups), offline-mode commands will see and count items from all of them, not just the one configured in `config.toml`. This can produce item counts or reports that don't match what the same commands report in online mode. If you only ever sync one library locally, this doesn't affect you.
 >
+> **Merged duplicates:** offline commands leave out trashed items, but they do not look at merge history. An item that Zotero merged into another one and that is not in the trash can be listed offline while the Web API and Zotero's local connector answer 404 for its key. If another program needs the key, check it online first ([#724](https://github.com/fchicout/zotero-cli/issues/724): reported, not reproduced).
+>
 > `--offline` is also **read-only**: most write-oriented commands (`item update`, `item add`, `tag add`, etc.) aren't offline-compatible and will fail with "Offline mode is read-only" if you forget to drop the flag. `item trash`/`item restore` are the only write paths offline mode explicitly supports.
 
 ## 4. Boost Your Research (Optional Services)
