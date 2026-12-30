@@ -58,6 +58,7 @@ def test_backup_logic_flow_with_real_zip(tmp_path: Path) -> None:
 
     mock_gateway = Mock()
     mock_gateway.get_collection.return_value = {"data": {"name": "Test"}}
+    mock_gateway.get_all_collections.return_value = [{"key": "col_id", "data": {"name": "Test"}}]
     mock_gateway.get_items_in_collection.return_value = [
         ZoteroItem.from_raw_zotero_item(
             {"key": "ITEM1", "data": {"title": "Paper", "version": 1, "itemType": "journalArticle"}}
