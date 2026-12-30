@@ -10,19 +10,24 @@ def test_orphan_prevention_audit(run_cli: Any, timestamp: Any) -> None:
     behind if they were imported specifically for that collection.
     """
     col_name = f"E2E_ORPHAN_TEST_{timestamp}"
-    run_cli(["collection", "create", "--name", col_name])
+    created = run_cli(["collection", "create", "--name", col_name])
+    assert created.returncode == 0, created.stderr
 
     # Import an item
-    run_cli(
+    imported = run_cli(
         ["import", "arxiv", "--query", "id:1706.03762", "--limit", "1", "--collection", col_name]
     )
+    assert imported.returncode == 0, imported.stderr
 
     # Action: Delete collection recursively
-    run_cli(["collection", "delete", "--key", col_name, "--recursive", "--execute", "--yes"])
+    deleted = run_cli(
+        ["collection", "delete", "--key", col_name, "--recursive", "--execute", "--yes"]
+    )
+    assert deleted.returncode == 0, deleted.stderr
 
-    # Check if item exists in 'Unfiled' or root
-    # Note: This requires a way to check if an item with a specific DOI still exists
-    res = run_cli(["item", "search", "1706.03762"])
+    # Advisory only: another copy of the paper may be in the sandbox already
+    res = run_cli(["search", "Attention Is All You Need"])
+    assert res.returncode == 0, res.stderr
 
     if "Attention" in res.stdout:
         print("\n[AUDIT] Potential orphan detected! Item still exists after collection deletion.")

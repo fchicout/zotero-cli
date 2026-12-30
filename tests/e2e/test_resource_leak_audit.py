@@ -26,14 +26,7 @@ def test_audit_for_leaked_collections(run_cli: Any) -> None:
 
 
 @pytest.mark.e2e
-def test_resource_tracker_proposal_verification(run_cli: Any, timestamp: Any) -> None:
-    """
-    Verification artifact for a proposed 'ResourceTracker' pattern.
-    Simulates a test that 'forgets' to cleanup, to prove we need a robust tracker.
-    """
-    col_name = f"E2E_LEAK_TEST_{timestamp}"
-    run_cli(["collection", "create", col_name])
-
-    # We exit without manual cleanup.
-    # If the QA_FORCE objective is met, a global fixture should have caught this.
-    pass
+def test_resource_tracker_proposal_verification(sentinel: Any, timestamp: Any) -> None:
+    """A collection made through the tracker is removed when the test ends."""
+    res = sentinel.create_collection(f"E2E_LEAK_TEST_{timestamp}")
+    assert res.returncode == 0, res.stderr
