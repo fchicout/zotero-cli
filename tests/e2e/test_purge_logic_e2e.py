@@ -70,13 +70,10 @@ def test_purge_logic_integration_e2e(
 
 
 @pytest.mark.e2e
-def test_purge_offline_veto_e2e(purge_service: Any) -> None:
+def test_purge_offline_veto_e2e(purge_service: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify that the Offline Veto is enforced even in E2E context."""
-    # Force an offline gateway
-    offline_gateway = GatewayFactory.get_zotero_gateway()
-    # Mocking the name since we can't easily swap the whole factory in this run
-    offline_gateway.__class__.__name__ = "SqliteZoteroGateway"
+    # The real gateway, saying it is offline; monkeypatch puts the class back afterwards
+    monkeypatch.setattr(type(purge_service.gateway), "is_offline", property(lambda self: True))
 
-    service = PurgeService(offline_gateway)
     with pytest.raises(RuntimeError, match="Offline Veto"):
-        service.purge_attachments(["K1"])
+        purge_service.purge_attachments(["K1"])

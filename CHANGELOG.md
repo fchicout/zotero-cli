@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file. From 3.0.0 
 
 ### Fixed
 - **Two e2e tests called commands that no longer work (#851):** `item search` and `collection create` without `--name`. A unit test now parses every command line in `tests/e2e`, so this shows up without a library.
+- **E2E tests that had fallen behind the code (#851):** the backup test's mock lacked `get_all_collections`, and the offline-veto test renamed the gateway class (for the rest of the run) instead of reporting it offline.
 
 ## [4.5.3] - 2026-12-16
 
