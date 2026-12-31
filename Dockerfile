@@ -9,7 +9,7 @@
 # Issue #338: the base image is pinned by digest in both stages (Dependabot
 # keeps it current), dependencies come from uv.lock, and the container runs as an
 # unprivileged user.
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS builder
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS builder
 
 WORKDIR /build
 COPY . .
@@ -42,7 +42,7 @@ RUN .venv/bin/pyinstaller --onedir --strip --name zotero-cli \
     && .venv/bin/python scripts/gen_third_party_notices.py --build-dir build/zotero-cli \
         --output dist/THIRD_PARTY_LICENSES.txt
 
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS runtime
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 
 # Reuses the same base as the builder stage rather than a separately-tagged
 # distro (e.g. debian:bookworm-slim) - a mismatched glibc between build and
